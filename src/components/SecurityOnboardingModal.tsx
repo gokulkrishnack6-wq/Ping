@@ -112,7 +112,7 @@ export default function SecurityOnboardingModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] h-[100dvh] bg-[#111815]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] h-[100dvh] bg-[#0A0F0D]/80 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Set up Cancel Lock"
@@ -120,7 +120,7 @@ export default function SecurityOnboardingModal({
       <div className="w-full max-w-[380px] rounded-2xl bg-surface border border-border shadow-frame p-5 flex flex-col gap-4">
         {/* Header */}
         <header className="flex flex-col items-center text-center gap-2">
-          <div className="w-12 h-12 rounded-2xl bg-tint-soft border border-[#D4EADF] flex items-center justify-center text-[#0E6F4E]">
+          <div className="w-12 h-12 rounded-2xl bg-[#3D2E12] border border-[#C4A468]/45 flex items-center justify-center text-[#C4A468]">
             <ShieldCheck className="w-6 h-6" aria-hidden="true" />
           </div>
           <h2 className="text-[20px] font-bold tracking-tight text-ink leading-tight">
@@ -142,7 +142,7 @@ export default function SecurityOnboardingModal({
               type="button"
               disabled={busy}
               onClick={() => void handleEnableDeviceLock()}
-              className="w-full min-h-[54px] px-4 rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] disabled:opacity-60 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              className="w-full min-h-[54px] px-4 rounded-xl ping-btn-gold disabled:opacity-60 text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
             >
               <Fingerprint className="w-5 h-5 shrink-0" aria-hidden="true" />
               <span className="leading-tight">
@@ -153,7 +153,7 @@ export default function SecurityOnboardingModal({
             </button>
 
             {error && (
-              <p className="text-[12px] font-medium text-[#DC2626] text-center">
+              <p className="text-[12px] font-medium text-[#FCA5A5] text-center">
                 {error}
               </p>
             )}
@@ -164,7 +164,7 @@ export default function SecurityOnboardingModal({
                 setError('');
                 setView('pin');
               }}
-              className="text-[13px] font-semibold text-[#0E6F4E] hover:underline py-1"
+              className="text-[13px] font-semibold text-[#C4A468] hover:underline py-1"
             >
               Use a 4-digit PIN instead
             </button>
@@ -186,7 +186,7 @@ export default function SecurityOnboardingModal({
                   setPin(e.target.value.replace(/[^\d]/g, '').slice(0, 4));
                 }}
                 placeholder="Enter 4 digits"
-                className="w-full h-11 px-3.5 rounded-xl bg-canvas border border-border text-[15px] tracking-[0.25em] text-ink tabular-nums placeholder:tracking-normal placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
+                className="w-full h-11 px-3.5 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[15px] tracking-[0.25em] text-[#F2EFE9] tabular-nums placeholder:tracking-normal placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
               />
             </label>
 
@@ -204,12 +204,12 @@ export default function SecurityOnboardingModal({
                   setConfirmPin(e.target.value.replace(/[^\d]/g, '').slice(0, 4));
                 }}
                 placeholder="Re-enter 4 digits"
-                className="w-full h-11 px-3.5 rounded-xl bg-canvas border border-border text-[15px] tracking-[0.25em] text-ink tabular-nums placeholder:tracking-normal placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
+                className="w-full h-11 px-3.5 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[15px] tracking-[0.25em] text-[#F2EFE9] tabular-nums placeholder:tracking-normal placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
               />
             </label>
 
             {error && (
-              <p className="text-[12px] font-medium text-[#DC2626] text-center">
+              <p className="text-[12px] font-medium text-[#FCA5A5] text-center">
                 {error}
               </p>
             )}
@@ -217,7 +217,7 @@ export default function SecurityOnboardingModal({
             <button
               type="submit"
               disabled={busy}
-              className="w-full h-12 rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] disabled:opacity-60 text-white text-[14.5px] font-semibold transition-colors"
+              className="w-full h-12 rounded-xl ping-btn-gold disabled:opacity-60 text-[14.5px] font-semibold transition-colors"
             >
               {busy ? 'Saving...' : 'Save PIN & Continue'}
             </button>
@@ -229,7 +229,7 @@ export default function SecurityOnboardingModal({
                   setError('');
                   setView('device');
                 }}
-                className="text-[12.5px] font-semibold text-[#0E6F4E] hover:underline py-1 inline-flex items-center justify-center gap-1.5"
+                className="text-[12.5px] font-semibold text-[#C4A468] hover:underline py-1 inline-flex items-center justify-center gap-1.5"
               >
                 <Fingerprint className="w-4 h-4" aria-hidden="true" />
                 <span>

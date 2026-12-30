@@ -5,8 +5,8 @@
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#011425",
-  "theme_color": "#011425",
+  "background_color": "#0A0F0D",
+  "theme_color": "#0A0F0D",
   "icons": [
     {
       "src": "/ping-icon.svg",

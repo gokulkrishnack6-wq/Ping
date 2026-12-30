@@ -74,13 +74,13 @@ function Toggle({
       onClick={onToggle}
       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
         checked
-          ? 'bg-gradient-to-r from-[#1F4959] to-[#5C7C89] border border-[#B8D5DF]/40'
-          : 'bg-[#011425]/65 border border-[#5C7C89]/40'
+          ? 'bg-gradient-to-r from-[#C4A468] to-[#B5945A] border border-[#E5C787]/40'
+          : 'bg-[#0A0F0D] border border-[#2D423A]'
       }`}
     >
       <span
         className={`inline-block h-5 w-5 rounded-full shadow-sm transition-transform ${
-          checked ? 'translate-x-5 bg-white shadow-[0_0_8px_rgba(255,255,255,0.55)]' : 'translate-x-0 bg-[#B8D5DF]/80'
+          checked ? 'translate-x-5 bg-[#0A0F0D] shadow-sm' : 'translate-x-0 bg-[#94A39B]'
         }`}
       />
     </button>
@@ -223,22 +223,22 @@ export default function SettingsView({
 
   const micBadge =
     micStatus === 'listening'
-      ? { text: 'Granted', cls: 'bg-[#1F4959]/80 border border-[#34D399]/35 text-[#34D399]' }
+      ? { text: 'Granted', cls: 'bg-[#1F5A45]/75 border border-[#34D399]/35 text-[#34D399]' }
       : micStatus === 'denied' || micStatus === 'error'
       ? { text: 'Needed', cls: 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]' }
-      : { text: 'Idle', cls: 'bg-[#011425]/55 border border-[#5C7C89]/40 text-[#B8D5DF]' };
+      : { text: 'Idle', cls: 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]' };
 
   const geoBadge =
     geoStatus === 'ready'
-      ? { text: 'Granted', cls: 'bg-[#1F4959]/80 border border-[#34D399]/35 text-[#34D399]' }
+      ? { text: 'Granted', cls: 'bg-[#1F5A45]/75 border border-[#34D399]/35 text-[#34D399]' }
       : geoStatus === 'denied'
       ? { text: 'Denied', cls: 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]' }
       : geoStatus === 'locating'
-      ? { text: 'Locating', cls: 'bg-[#F59E0B]/20 border border-[#F59E0B]/40 text-[#FCD34D]' }
-      : { text: 'On arm', cls: 'bg-[#011425]/55 border border-[#5C7C89]/40 text-[#B8D5DF]' };
+      ? { text: 'Locating', cls: 'bg-[#3D2E12] border border-[#C4A468]/45 text-[#E5C787]' }
+      : { text: 'On arm', cls: 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]' };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col ping-settings-glow">
+    <div className="flex-1 min-h-0 flex flex-col ping-forest-bg">
       <header className="shrink-0 h-[56px] ping-header px-5 flex items-center justify-between">
         <h1 className="text-[18px] font-bold tracking-tight text-ink">
           Settings
@@ -263,7 +263,7 @@ export default function SettingsView({
             <button
               type="button"
               onClick={onEditProfile}
-              className="px-3 py-1 rounded-full border border-[#B8D5DF]/35 bg-[#011425]/35 text-[13px] font-semibold text-[#B8D5DF] hover:text-white hover:bg-[#1F4959]/70 transition-colors shrink-0"
+              className="px-3 py-1 rounded-full border border-[#C4A468]/40 bg-[#3D2E12]/45 text-[13px] font-semibold text-[#C4A468] hover:text-[#F2EFE9] hover:bg-[#5C4314]/60 transition-colors shrink-0"
             >
               Edit
             </button>
@@ -282,7 +282,7 @@ export default function SettingsView({
                 setContactError('');
                 setShowAddContact((v) => !v);
               }}
-              className="px-3 py-1 rounded-full border border-[#B8D5DF]/35 bg-[#011425]/35 text-[12px] font-semibold text-[#B8D5DF] hover:text-white hover:bg-[#1F4959]/70 transition-colors inline-flex items-center gap-1 shrink-0"
+              className="px-3 py-1 rounded-full border border-[#C4A468]/40 bg-[#3D2E12]/45 text-[12px] font-semibold text-[#C4A468] hover:text-[#F2EFE9] hover:bg-[#5C4314]/60 transition-colors inline-flex items-center gap-1 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               {showAddContact ? 'Close' : 'Add'}
@@ -320,7 +320,7 @@ export default function SettingsView({
                         type="button"
                         onClick={() => handleRemoveContact(contact.id)}
                         aria-label={`Remove ${contact.name}`}
-                        className="w-7 h-7 rounded-lg text-ink-subtle hover:text-[#DC2626] hover:bg-crimson-soft flex items-center justify-center transition-colors"
+                        className="w-7 h-7 rounded-lg text-[#94A39B] hover:text-[#FCA5A5] hover:bg-crimson-soft flex items-center justify-center transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -329,7 +329,7 @@ export default function SettingsView({
 
                   {/* Per-Contact Channel Routing */}
                   <div
-                    className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-canvas border border-border"
+                    className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#0A0F0D] border border-[#2D423A]"
                     role="radiogroup"
                     aria-label={`Channel for ${contact.name}`}
                   >
@@ -346,8 +346,8 @@ export default function SettingsView({
                           }
                           className={`h-7 rounded-md text-[11px] font-semibold capitalize transition-colors ${
                             active
-                              ? 'bg-[#0E6F4E] text-white'
-                              : 'text-ink-muted hover:text-ink'
+                              ? 'ping-btn-gold'
+                              : 'text-[#94A39B] hover:text-[#F2EFE9]'
                           }`}
                         >
                           {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
@@ -360,13 +360,13 @@ export default function SettingsView({
             )}
 
             {showAddContact && (
-              <div className="p-3.5 bg-canvas/60 flex flex-col gap-2">
+              <div className="p-3.5 bg-[#0A0F0D]/55 flex flex-col gap-2">
                 <input
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Contact name (e.g. Amma)"
-                  className="w-full h-10 px-3 rounded-xl bg-white border border-border text-[13px] text-ink focus:border-[#0E6F4E] focus:outline-none"
+                  className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
                 />
                 <input
                   type="tel"
@@ -374,9 +374,9 @@ export default function SettingsView({
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="Phone (e.g. +91 9876543210)"
-                  className="w-full h-10 px-3 rounded-xl bg-white border border-border text-[13px] text-ink tabular-nums focus:border-[#0E6F4E] focus:outline-none"
+                  className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13px] text-[#F2EFE9] tabular-nums placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
                 />
-                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-white border border-border">
+                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#0A0F0D] border border-[#2D423A]">
                   {(['whatsapp', 'sms', 'both'] as const).map((ch) => (
                     <button
                       key={ch}
@@ -384,8 +384,8 @@ export default function SettingsView({
                       onClick={() => setNewChannel(ch)}
                       className={`h-8 rounded-md text-[11px] font-semibold transition-colors ${
                         newChannel === ch
-                          ? 'bg-[#0E6F4E] text-white'
-                          : 'text-ink-muted'
+                          ? 'ping-btn-gold'
+                          : 'text-[#94A39B] hover:text-[#F2EFE9]'
                       }`}
                     >
                       {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
@@ -393,14 +393,14 @@ export default function SettingsView({
                   ))}
                 </div>
                 {contactError && (
-                  <p className="text-[11.5px] font-medium text-[#DC2626]">
+                  <p className="text-[11.5px] font-medium text-[#FCA5A5]">
                     {contactError}
                   </p>
                 )}
                 <button
                   type="button"
                   onClick={handleAddContact}
-                  className="w-full h-10 rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] text-white text-[13px] font-semibold"
+                  className="w-full h-10 rounded-xl ping-btn-gold text-[13px] font-semibold"
                 >
                   Save Contact
                 </button>
@@ -420,7 +420,7 @@ export default function SettingsView({
                 Trigger pattern
               </span>
               <div
-                className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#011425]/45 border border-[#B8D5DF]/15"
+                className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0A0F0D] border border-[#2D423A]"
                 role="radiogroup"
                 aria-label="Trigger pattern"
               >
@@ -435,8 +435,8 @@ export default function SettingsView({
                       onClick={() => update('pattern', opt.value)}
                       className={`h-9 rounded-lg text-[12px] font-semibold transition-colors ${
                         active
-                          ? 'ping-btn-selected'
-                          : 'text-[#B8D5DF]/80 hover:text-white'
+                          ? 'ping-btn-gold'
+                          : 'text-[#94A39B] hover:text-[#F2EFE9]'
                       }`}
                     >
                       {opt.label}
@@ -451,7 +451,7 @@ export default function SettingsView({
                 <label htmlFor="settings-sensitivity" className="font-medium text-ink">
                   Sensitivity
                 </label>
-                <span className="text-[12px] font-semibold text-[#B8D5DF] tabular-nums">
+                <span className="text-[12px] font-semibold text-[#C4A468] tabular-nums">
                   {settings.threshold.toFixed(2)} ({thresholdToDb(settings.threshold)})
                 </span>
               </div>
@@ -466,7 +466,7 @@ export default function SettingsView({
                   update('threshold', parseFloat(e.target.value))
                 }
                 style={{
-                  background: `linear-gradient(to right, #FFFFFF 0%, #B8D5DF ${Math.round(((settings.threshold - 0.1) / 0.8) * 100)}%, rgba(92, 124, 137, 0.38) ${Math.round(((settings.threshold - 0.1) / 0.8) * 100)}%, rgba(92, 124, 137, 0.38) 100%)`,
+                  background: `linear-gradient(to right, #C4A468 0%, #B5945A ${Math.round(((settings.threshold - 0.1) / 0.8) * 100)}%, #2D423A ${Math.round(((settings.threshold - 0.1) / 0.8) * 100)}%, #2D423A 100%)`,
                 }}
                 className="w-full ping-slider cursor-pointer"
               />
@@ -476,7 +476,7 @@ export default function SettingsView({
               <span className="text-[13px] font-medium text-ink">
                 Countdown duration
               </span>
-              <div className="inline-flex p-0.5 rounded-lg bg-[#011425]/45 border border-[#B8D5DF]/15">
+              <div className="inline-flex p-0.5 rounded-lg bg-[#0A0F0D] border border-[#2D423A]">
                 {([5, 10] as const).map((sec) => {
                   const active = settings.countdownSeconds === sec;
                   return (
@@ -485,7 +485,7 @@ export default function SettingsView({
                       type="button"
                       onClick={() => update('countdownSeconds', sec)}
                       className={`min-w-[44px] h-8 px-2.5 rounded-md text-[12px] font-semibold tabular-nums transition-colors ${
-                        active ? 'ping-btn-selected' : 'text-[#B8D5DF]/80 hover:text-white'
+                        active ? 'ping-btn-gold' : 'text-[#94A39B] hover:text-[#F2EFE9]'
                       }`}
                     >
                       {sec}s
@@ -542,7 +542,7 @@ export default function SettingsView({
                 value={settings.webhookUrl}
                 onChange={(e) => update('webhookUrl', e.target.value)}
                 placeholder="https://discord.com/api/webhooks/..."
-                className="w-full h-10 px-3 rounded-xl bg-[#011425]/50 border border-[#B8D5DF]/20 text-[12.5px] text-white placeholder:text-[#5C7C89] focus:bg-[#011425]/70 focus:border-[#B8D5DF] focus:outline-none"
+                className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[12.5px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
               />
             </div>
           </div>
@@ -557,7 +557,7 @@ export default function SettingsView({
             <div className="px-3.5 py-3 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-[13.5px] font-medium text-ink inline-flex items-center gap-1.5">
-                  <BatteryLow className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
+                  <BatteryLow className="w-4 h-4 text-[#C4A468] shrink-0" aria-hidden="true" />
                   <span>Auto-send last location</span>
                 </div>
                 <div className="text-[11.5px] text-ink-muted">
@@ -580,7 +580,7 @@ export default function SettingsView({
               <span className="text-[13px] font-medium text-ink">
                 Threshold
               </span>
-              <div className="inline-flex p-0.5 rounded-lg bg-canvas border border-border">
+              <div className="inline-flex p-0.5 rounded-lg bg-[#0A0F0D] border border-[#2D423A]">
                 {([15, 10, 5] as LowBatteryThreshold[]).map((pct) => {
                   const active = lowBatterySettings.threshold === pct;
                   return (
@@ -594,7 +594,7 @@ export default function SettingsView({
                         })
                       }
                       className={`min-w-[44px] h-8 px-2.5 rounded-md text-[12px] font-semibold tabular-nums transition-colors ${
-                        active ? 'bg-[#0E6F4E] text-white' : 'text-ink-muted'
+                        active ? 'ping-btn-gold' : 'text-[#94A39B] hover:text-[#F2EFE9]'
                       }`}
                     >
                       {pct}%
@@ -652,8 +652,8 @@ export default function SettingsView({
                   onClick={() => void handleEnableDeviceLock()}
                   className={`w-full h-11 px-3 rounded-xl text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors border ${
                     deviceRegistered && activeLockMode === 'device'
-                      ? 'bg-tint-soft border-[#0E6F4E] text-[#0E6F4E]'
-                      : 'bg-white border-border text-ink hover:bg-tint-soft'
+                      ? 'bg-[#3D2E12] border-[#C4A468] text-[#E5C787]'
+                      : 'bg-[#0A0F0D] border-[#2D423A] text-[#F2EFE9] hover:border-[#C4A468]/45'
                   }`}
                 >
                   <Fingerprint className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -673,7 +673,7 @@ export default function SettingsView({
                   Set 4-Digit Manual PIN
                 </span>
                 {pinConfigured && (
-                  <span className="text-[11px] font-semibold text-[#0E6F4E]">
+                  <span className="text-[11px] font-semibold text-[#34D399]">
                     PIN saved
                   </span>
                 )}
@@ -689,12 +689,12 @@ export default function SettingsView({
                   }
                   placeholder="4-digit PIN"
                   aria-label="4-digit manual PIN"
-                  className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-canvas border border-border text-[14px] tracking-[0.25em] text-ink tabular-nums placeholder:tracking-normal placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
+                  className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] tracking-[0.25em] text-[#F2EFE9] tabular-nums placeholder:tracking-normal placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => void handleSavePin()}
-                  className="h-10 px-4 rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] text-white text-[13px] font-semibold shrink-0"
+                  className="h-10 px-4 rounded-xl ping-btn-gold text-[13px] font-semibold shrink-0"
                 >
                   Save PIN
                 </button>
@@ -723,8 +723,8 @@ export default function SettingsView({
               <div
                 className={`px-3.5 py-2 text-[11.5px] font-medium ${
                   lockMessage.tone === 'ok'
-                    ? 'text-[#0E6F4E] bg-tint-soft'
-                    : 'text-[#DC2626] bg-crimson-soft'
+                    ? 'text-[#34D399] bg-[#1F5A45]/35'
+                    : 'text-[#FCA5A5] bg-crimson-soft'
                 }`}
               >
                 {lockMessage.text}
@@ -764,9 +764,9 @@ export default function SettingsView({
           <button
             type="button"
             onClick={onSimulateTrigger}
-            className="mt-2 w-full h-11 rounded-xl bg-gradient-to-br from-[#1F4959]/80 to-[#062B3A]/90 hover:from-[#5C7C89]/70 hover:to-[#1F4959]/90 border border-[#B8D5DF]/25 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors shadow-[0_6px_18px_rgba(1,20,37,0.4)]"
+            className="mt-2 w-full h-11 rounded-xl ping-btn-dark text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
           >
-            <Zap className="w-4 h-4 text-[#F59E0B]" aria-hidden="true" />
+            <Zap className="w-4 h-4 text-[#C4A468]" aria-hidden="true" />
             <span>Test SOS Trigger</span>
           </button>
         </section>

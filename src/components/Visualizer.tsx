@@ -66,15 +66,15 @@ export default function Visualizer({
         const crosses = isListening && value >= threshold;
 
         if (phase === 'countdown' || phase === 'sent') {
-          ctx.fillStyle = crosses ? '#F87171' : 'rgba(248, 113, 113, 0.42)';
+          ctx.fillStyle = crosses ? '#DC2626' : 'rgba(220, 38, 38, 0.42)';
         } else if (!isListening) {
-          ctx.fillStyle = 'rgba(184, 213, 223, 0.28)';
+          ctx.fillStyle = 'rgba(148, 163, 155, 0.3)';
         } else if (crosses) {
-          ctx.fillStyle = '#F59E0B';
+          ctx.fillStyle = '#E5C787';
         } else if (spikeCount > 0) {
-          ctx.fillStyle = '#34D399';
+          ctx.fillStyle = i % 3 === 0 ? '#F2EFE9' : '#C4A468';
         } else {
-          ctx.fillStyle = '#34D399';
+          ctx.fillStyle = i % 3 === 0 ? '#F2EFE9' : '#C4A468';
         }
 
         ctx.beginPath();
@@ -90,8 +90,8 @@ export default function Visualizer({
       ctx.save();
       ctx.setLineDash([4, 4]);
       ctx.strokeStyle = isListening
-        ? 'rgba(245, 158, 11, 0.68)'
-        : 'rgba(184, 213, 223, 0.28)';
+        ? 'rgba(196, 164, 104, 0.58)'
+        : 'rgba(148, 163, 155, 0.24)';
       ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.moveTo(0, thresholdY);

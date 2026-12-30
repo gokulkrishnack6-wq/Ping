@@ -33,20 +33,20 @@ export default function CountdownOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] overflow-hidden w-full bg-[radial-gradient(circle_at_50%_35%,#B91C1C_0%,#7F1D1D_52%,#2A060B_100%)] flex items-center justify-center"
+      className="fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-sos-overlay flex items-center justify-center"
       role="alertdialog"
       aria-modal="true"
       aria-live="assertive"
     >
-      <main className="h-full w-full max-w-[420px] mx-auto px-5 py-6 flex flex-col justify-between text-white">
+      <main className="h-full w-full max-w-[420px] mx-auto px-5 py-6 flex flex-col justify-between text-[#F2EFE9] sm:border-x sm:border-[#DC2626]/45 sm:shadow-[0_0_50px_rgba(220,38,38,0.22)]">
         {/* Top Bar: Alert Pill + Mute Toggle */}
         <header className="flex items-center justify-between gap-2 shrink-0">
           <span
             role="status"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/15 border border-white/25 text-[11px] font-bold tracking-[0.06em] uppercase"
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#991B1B]/45 border border-[#DC2626]/60 text-[11px] font-bold tracking-[0.06em] uppercase text-[#FEE2E2]"
           >
             <span
-              className="w-2 h-2 rounded-full bg-white animate-pulse"
+              className="w-2 h-2 rounded-full bg-[#EF4444] animate-pulse shadow-[0_0_8px_#EF4444]"
               aria-hidden="true"
             />
             EMERGENCY ALERT TRIGGERED
@@ -79,7 +79,7 @@ export default function CountdownOverlay({
                 cy="100"
                 r={radius}
                 fill="none"
-                stroke="rgba(255,255,255,0.22)"
+                stroke="rgba(220,38,38,0.22)"
                 strokeWidth="6"
               />
               <circle
@@ -87,7 +87,7 @@ export default function CountdownOverlay({
                 cy="100"
                 r={radius}
                 fill="none"
-                stroke="#FFFFFF"
+                stroke="#DC2626"
                 strokeWidth="6"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
@@ -121,7 +121,7 @@ export default function CountdownOverlay({
           <button
             type="button"
             onClick={onCancel}
-            className="w-full min-h-[76px] px-5 rounded-2xl bg-gradient-to-b from-white to-[#FEE2E2] text-[#991B1B] hover:from-white hover:to-white active:scale-[0.98] transition-all text-[18px] font-extrabold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.4)]"
+            className="w-full min-h-[76px] px-5 rounded-2xl ping-sos-cancel-btn active:scale-[0.98] transition-all text-[18px] font-extrabold tracking-wide"
           >
             {cancelLocked ? 'UNLOCK TO CANCEL SOS' : 'I AM SAFE — CANCEL SOS'}
           </button>

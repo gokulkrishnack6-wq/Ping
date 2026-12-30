@@ -25,11 +25,11 @@ function getEventMeta(entry: ActivityLogEntry) {
       badge: lower.includes('accepted') ? 'Sent' : 'Failed',
       boxCls:
         entry.tone === 'emerald'
-          ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
+          ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
           : 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
+          ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
           : 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
     };
   }
@@ -38,41 +38,41 @@ function getEventMeta(entry: ActivityLogEntry) {
     return {
       Icon: MessageCircle,
       badge: lower.includes('accepted') ? 'Accepted' : 'Result',
-      boxCls: 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]',
+      boxCls: 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
-          : 'bg-[#F59E0B]/20 border border-[#F59E0B]/35 text-[#FCD34D]',
+          ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
+          : 'bg-[#3D2E12] border border-[#C4A468]/45 text-[#E5C787]',
     };
   }
   if (lower.includes('sms')) {
     return {
       Icon: MessageSquare,
       badge: lower.includes('accepted') ? 'Accepted' : 'Result',
-      boxCls: 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]',
+      boxCls: 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
-          : 'bg-[#F59E0B]/20 border border-[#F59E0B]/35 text-[#FCD34D]',
+          ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
+          : 'bg-[#3D2E12] border border-[#C4A468]/45 text-[#E5C787]',
     };
   }
   if (lower.includes('gps') || lower.includes('location')) {
     return {
       Icon: LocateFixed,
       badge: lower.includes('retrieved') ? 'Locked' : 'GPS',
-      boxCls: 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]',
+      boxCls: 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
-          : 'bg-[#F59E0B]/20 border border-[#F59E0B]/35 text-[#FCD34D]',
+          ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
+          : 'bg-[#3D2E12] border border-[#C4A468]/45 text-[#E5C787]',
     };
   }
   if (lower.includes('cancelled') || lower.includes('canceled')) {
     return {
       Icon: XCircle,
       badge: 'Safe',
-      boxCls: 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
-      pillCls: 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
+      boxCls: 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
+      pillCls: 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
     };
   }
   if (lower.includes('countdown') || lower.includes('sos dispatch')) {
@@ -87,8 +87,8 @@ function getEventMeta(entry: ActivityLogEntry) {
     return {
       Icon: AudioWaveform,
       badge: lower.includes('pattern') ? 'Matched' : 'Spike',
-      boxCls: 'bg-[#F59E0B]/20 border border-[#F59E0B]/35 text-[#FBBF24]',
-      pillCls: 'bg-[#F59E0B]/20 border border-[#F59E0B]/35 text-[#FCD34D]',
+      boxCls: 'bg-[#3D2E12] border border-[#C4A468]/50 text-[#C4A468]',
+      pillCls: 'bg-[#3D2E12] border border-[#C4A468]/50 text-[#E5C787]',
     };
   }
   if (lower.includes('deactivated') || lower.includes('denied')) {
@@ -98,11 +98,11 @@ function getEventMeta(entry: ActivityLogEntry) {
       boxCls:
         entry.tone === 'red'
           ? 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]'
-          : 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
+          : 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
       pillCls:
         entry.tone === 'red'
           ? 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]'
-          : 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
+          : 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
     };
   }
   return {
@@ -110,12 +110,12 @@ function getEventMeta(entry: ActivityLogEntry) {
     badge: entry.tone === 'emerald' ? 'Active' : 'Info',
     boxCls:
       entry.tone === 'emerald'
-        ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
-        : 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
+        ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
+        : 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
     pillCls:
       entry.tone === 'emerald'
-        ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
-        : 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
+        ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
+        : 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
   };
 }
 
