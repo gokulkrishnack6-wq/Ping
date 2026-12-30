@@ -118,8 +118,8 @@ export default function OnboardingScreen({
   }
 
   return (
-    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full bg-backdrop flex items-center justify-center">
-      <main className="h-full w-full max-w-[420px] mx-auto bg-canvas sm:shadow-frame sm:border-x sm:border-border px-5 py-4 flex flex-col justify-between">
+    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
+      <main className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-[#B8D5DF]/15 px-5 py-4 flex flex-col justify-between">
         {/* Header */}
         <header className="shrink-0 flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
@@ -128,7 +128,7 @@ export default function OnboardingScreen({
                 type="button"
                 onClick={onBack}
                 aria-label={mode === 'edit' ? 'Back to Settings' : 'Back to Welcome'}
-                className="w-10 h-10 rounded-full bg-surface border border-border flex items-center justify-center text-ink hover:bg-tint-soft transition-colors"
+                className="w-10 h-10 rounded-full bg-[#1F4959]/55 border border-[#B8D5DF]/20 flex items-center justify-center text-white hover:bg-[#1F4959]/90 transition-colors"
               >
                 <ArrowLeft className="w-5 h-5" aria-hidden="true" />
               </button>
@@ -161,7 +161,7 @@ export default function OnboardingScreen({
         >
           {/* Personal Details Card */}
           <section className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5">
-            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#0E6F4E]">
+            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#B8D5DF]">
               Personal Details
             </span>
 
@@ -180,7 +180,7 @@ export default function OnboardingScreen({
                   }
                 }}
                 placeholder="e.g. Aarav Mehta"
-                className="w-full h-11 px-3 rounded-xl bg-canvas border border-border text-[14px] text-ink placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
+                className="w-full h-11 px-3 rounded-xl bg-[#011425]/55 border border-[#B8D5DF]/20 text-[14px] text-white placeholder:text-[#5C7C89] focus:bg-[#011425]/75 focus:border-[#B8D5DF] focus:outline-none"
               />
               {errors.userName && (
                 <span className="text-[11px] font-medium text-crimson-alert">
@@ -201,7 +201,7 @@ export default function OnboardingScreen({
                   aria-label="Country code"
                   value={userCode}
                   onChange={(e) => setUserCode(e.target.value)}
-                  className="h-11 px-2.5 rounded-xl bg-canvas border border-border text-[14px] font-medium text-ink tabular-nums focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
+                  className="h-11 px-2.5 rounded-xl bg-[#011425]/55 border border-[#B8D5DF]/20 text-[14px] font-medium text-white tabular-nums focus:bg-[#011425]/75 focus:border-[#B8D5DF] focus:outline-none"
                 >
                   {COUNTRY_CODES.map((c) => (
                     <option key={c} value={c}>
@@ -222,7 +222,7 @@ export default function OnboardingScreen({
                     }
                   }}
                   placeholder="98201 44510"
-                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-canvas border border-border text-[14px] text-ink tabular-nums placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
+                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[#011425]/55 border border-[#B8D5DF]/20 text-[14px] text-white tabular-nums placeholder:text-[#5C7C89] focus:bg-[#011425]/75 focus:border-[#B8D5DF] focus:outline-none"
                 />
               </div>
               {errors.userPhone ? (
@@ -230,7 +230,7 @@ export default function OnboardingScreen({
                   {errors.userPhone}
                 </span>
               ) : userPhoneValid ? (
-                <span className="text-[11px] font-medium text-[#0E6F4E] flex items-center gap-1">
+                <span className="text-[11px] font-medium text-[#34D399] flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                   Valid mobile number
                 </span>
@@ -240,7 +240,7 @@ export default function OnboardingScreen({
 
           {/* Emergency Contact Card */}
           <section className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5">
-            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#0E6F4E]">
+            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#B8D5DF]">
               Emergency Contact
             </span>
 
@@ -258,7 +258,7 @@ export default function OnboardingScreen({
                   }
                 }}
                 placeholder="e.g. Priya Sharma"
-                className="w-full h-11 px-3 rounded-xl bg-canvas border border-border text-[14px] text-ink placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
+                className="w-full h-11 px-3 rounded-xl bg-[#011425]/55 border border-[#B8D5DF]/20 text-[14px] text-white placeholder:text-[#5C7C89] focus:bg-[#011425]/75 focus:border-[#B8D5DF] focus:outline-none"
               />
               {errors.contactName && (
                 <span className="text-[11px] font-medium text-crimson-alert">
@@ -279,7 +279,7 @@ export default function OnboardingScreen({
                   aria-label="Emergency contact country code"
                   value={contactCode}
                   onChange={(e) => setContactCode(e.target.value)}
-                  className="h-11 px-2.5 rounded-xl bg-canvas border border-border text-[14px] font-medium text-ink tabular-nums focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
+                  className="h-11 px-2.5 rounded-xl bg-[#011425]/55 border border-[#B8D5DF]/20 text-[14px] font-medium text-white tabular-nums focus:bg-[#011425]/75 focus:border-[#B8D5DF] focus:outline-none"
                 >
                   {COUNTRY_CODES.map((c) => (
                     <option key={c} value={c}>
@@ -299,7 +299,7 @@ export default function OnboardingScreen({
                     }
                   }}
                   placeholder="98765 43210"
-                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-canvas border border-border text-[14px] text-ink tabular-nums placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
+                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[#011425]/55 border border-[#B8D5DF]/20 text-[14px] text-white tabular-nums placeholder:text-[#5C7C89] focus:bg-[#011425]/75 focus:border-[#B8D5DF] focus:outline-none"
                 />
               </div>
               {errors.contactPhone && (
@@ -316,7 +316,7 @@ export default function OnboardingScreen({
           <button
             type="submit"
             form="ping-profile-form"
-            className="w-full min-h-[52px] rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] active:scale-[0.99] transition-all text-white text-[15px] font-semibold"
+            className="w-full min-h-[52px] rounded-xl ping-btn-primary active:scale-[0.99] transition-all text-[15px] font-semibold"
           >
             {mode === 'edit' ? 'Save Changes' : 'Save & Continue'}
           </button>

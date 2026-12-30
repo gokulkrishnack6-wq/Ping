@@ -17,7 +17,7 @@ export default function BottomNav({ activeTab, onChange }: BottomNavProps) {
   return (
     <nav
       aria-label="Primary navigation"
-      className="shrink-0 h-[60px] w-full bg-surface border-t border-border px-4 grid grid-cols-3"
+      className="shrink-0 h-[60px] w-full ping-bottom-nav px-4 grid grid-cols-3"
     >
       {ITEMS.map(({ id, label, Icon }) => {
         const isActive = activeTab === id;
@@ -29,8 +29,8 @@ export default function BottomNav({ activeTab, onChange }: BottomNavProps) {
             aria-current={isActive ? 'page' : undefined}
             className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
               isActive
-                ? 'text-[#0E6F4E]'
-                : 'text-[#6B7A73] hover:text-ink'
+                ? 'text-white drop-shadow-[0_0_8px_rgba(184,213,223,0.45)]'
+                : 'text-[#5C7C89] hover:text-[#B8D5DF]'
             }`}
           >
             <Icon

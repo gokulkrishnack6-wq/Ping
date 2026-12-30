@@ -33,7 +33,7 @@ export default function CountdownOverlay({
 
   return (
     <div
-      className="fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] overflow-hidden w-full bg-[#DC2626] flex items-center justify-center"
+      className="fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] overflow-hidden w-full bg-[radial-gradient(circle_at_50%_35%,#B91C1C_0%,#7F1D1D_52%,#2A060B_100%)] flex items-center justify-center"
       role="alertdialog"
       aria-modal="true"
       aria-live="assertive"
@@ -121,7 +121,7 @@ export default function CountdownOverlay({
           <button
             type="button"
             onClick={onCancel}
-            className="w-full min-h-[76px] px-5 rounded-2xl bg-white text-[#DC2626] hover:bg-neutral-50 active:scale-[0.98] transition-all text-[18px] font-extrabold tracking-wide shadow-sm"
+            className="w-full min-h-[76px] px-5 rounded-2xl bg-gradient-to-b from-white to-[#FEE2E2] text-[#991B1B] hover:from-white hover:to-white active:scale-[0.98] transition-all text-[18px] font-extrabold tracking-wide shadow-[0_12px_32px_rgba(0,0,0,0.4)]"
           >
             {cancelLocked ? 'UNLOCK TO CANCEL SOS' : 'I AM SAFE — CANCEL SOS'}
           </button>

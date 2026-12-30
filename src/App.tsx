@@ -639,21 +639,21 @@ export default function App() {
       : '3 sharp claps to trigger SOS';
 
   return (
-    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full bg-backdrop flex items-center justify-center">
-      <div className="h-full w-full max-w-[420px] mx-auto bg-canvas sm:shadow-frame sm:border-x sm:border-border flex flex-col overflow-hidden">
+    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
+      <div className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-[#B8D5DF]/15 flex flex-col overflow-hidden">
         {/* Screen 2: Main Monitoring Dashboard (Home) */}
         {activeTab === 'home' && (
           <div className="flex-1 min-h-0 flex flex-col justify-between">
-            {/* 1. Top Bar (56px, white, subtle bottom border) */}
-            <header className="shrink-0 h-[56px] bg-surface border-b border-border px-4 flex items-center justify-between gap-2">
+            {/* 1. Top Bar (56px, midnight-navy to deep-teal glass, subtle bottom border) */}
+            <header className="shrink-0 h-[56px] ping-header px-4 flex items-center justify-between gap-2 relative z-10">
               <div className="flex items-center gap-2 shrink-0">
                 <span
-                  className="w-8 h-8 rounded-full bg-[#0E6F4E] text-white flex items-center justify-center"
+                  className="w-8 h-8 rounded-full bg-gradient-to-br from-[#1F4959] to-[#062B3A] border border-[#B8D5DF]/30 text-white flex items-center justify-center shadow-[0_0_14px_rgba(184,213,223,0.18)]"
                   aria-hidden="true"
                 >
                   <AudioWaveform className="w-4 h-4" />
                 </span>
-                <span className="text-[17px] font-extrabold tracking-tight text-ink">
+                <span className="text-[17px] font-extrabold tracking-tight text-white">
                   PING
                 </span>
               </div>
@@ -662,13 +662,13 @@ export default function App() {
                 role="status"
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold ${
                   isArmed
-                    ? 'bg-tint-soft text-[#0E6F4E]'
-                    : 'bg-[#F1F5F3] text-ink-muted'
+                    ? 'bg-[#1F4959]/75 border border-[#34D399]/35 text-white shadow-[0_0_14px_rgba(52,211,153,0.16)]'
+                    : 'bg-[#011425]/55 border border-[#5C7C89]/40 text-[#B8D5DF]'
                 }`}
               >
                 <span
                   className={`w-2 h-2 rounded-full ${
-                    isArmed ? 'bg-[#10B981]' : 'bg-[#94A39C]'
+                    isArmed ? 'bg-[#34D399] shadow-[0_0_8px_#34D399]' : 'bg-[#5C7C89]'
                   }`}
                   aria-hidden="true"
                 />
@@ -679,7 +679,7 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab('settings')}
                 aria-label="Profile and Settings"
-                className="w-9 h-9 rounded-full bg-surface border border-border flex items-center justify-center text-ink-muted hover:text-ink hover:bg-canvas transition-colors shrink-0"
+                className="w-9 h-9 rounded-full bg-[#1F4959]/45 border border-[#B8D5DF]/20 flex items-center justify-center text-[#B8D5DF] hover:text-white hover:bg-[#1F4959]/80 transition-colors shrink-0"
               >
                 <User className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -712,10 +712,10 @@ export default function App() {
 
               {/* 2. Hero Listening Zone */}
               <section
-                className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-3"
+                className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-3 ping-arch-backdrop"
                 aria-label="Acoustic monitor"
               >
-                <div className="relative flex items-center justify-center">
+                <div className="relative z-10 flex items-center justify-center">
                   {/* Subtle flanking waveform ticks */}
                   <div
                     className="hidden sm:flex items-center gap-1 mr-4"
@@ -723,36 +723,36 @@ export default function App() {
                   >
                     <span
                       className={`w-1 h-3 rounded-full ${
-                        isArmed ? 'bg-[#10B981]/35' : 'bg-border'
+                        isArmed ? 'bg-[#34D399]/55' : 'bg-[#5C7C89]/40'
                       }`}
                     />
                     <span
                       className={`w-1 h-5 rounded-full ${
-                        isArmed ? 'bg-[#10B981]/50' : 'bg-border'
+                        isArmed ? 'bg-[#34D399]/80 shadow-[0_0_6px_rgba(52,211,153,0.45)]' : 'bg-[#5C7C89]/55'
                       }`}
                     />
                     <span
                       className={`w-1 h-3.5 rounded-full ${
-                        isArmed ? 'bg-[#10B981]/35' : 'bg-border'
+                        isArmed ? 'bg-[#34D399]/55' : 'bg-[#5C7C89]/40'
                       }`}
                     />
                   </div>
 
-                  {/* 3 Crisp Concentric Emerald Rings + Solid #0E6F4E Mic Button */}
+                  {/* 3 Concentric Ocean-Teal Rings + Luminous Ice-Blue Hero Button */}
                   <div className="relative w-40 h-40 flex items-center justify-center">
                     <span
                       className={`absolute inset-0 rounded-full border ${
                         isArmed
-                          ? 'border-[#0E6F4E]/15 animate-ring-pulse-light'
-                          : 'border-[#DCE5E0]'
+                          ? 'ping-sos-ring-outer animate-ring-pulse-light'
+                          : 'border-[#5C7C89]/35 bg-[#1F4959]/10'
                       }`}
                       aria-hidden="true"
                     />
                     <span
                       className={`absolute inset-3.5 rounded-full border ${
                         isArmed
-                          ? 'border-[#0E6F4E]/25 animate-ring-pulse-light'
-                          : 'border-[#DCE5E0]'
+                          ? 'ping-sos-ring-mid animate-ring-pulse-light'
+                          : 'border-[#5C7C89]/35 bg-[#1F4959]/10'
                       }`}
                       style={{ animationDelay: '0.4s' }}
                       aria-hidden="true"
@@ -760,8 +760,8 @@ export default function App() {
                     <span
                       className={`absolute inset-7 rounded-full border ${
                         isArmed
-                          ? 'border-[#0E6F4E]/35 bg-tint-soft/70'
-                          : 'border-[#DCE5E0] bg-[#F1F5F3]/60'
+                          ? 'ping-sos-ring-inner'
+                          : 'border-[#B8D5DF]/28 bg-[#1F4959]/25'
                       }`}
                       aria-hidden="true"
                     />
@@ -774,8 +774,8 @@ export default function App() {
                       }
                       className={`relative z-10 w-[84px] h-[84px] rounded-full flex items-center justify-center transition-all active:scale-95 ${
                         isArmed
-                          ? 'bg-[#0E6F4E] hover:bg-[#0B5A3F] text-white'
-                          : 'bg-[#FFFFFF] border-2 border-[#0E6F4E] text-[#0E6F4E] hover:bg-tint-soft'
+                          ? 'ping-sos-btn-armed text-[#011425]'
+                          : 'ping-sos-btn-idle text-[#062B3A]'
                       }`}
                     >
                       {isArmed ? (
@@ -792,33 +792,33 @@ export default function App() {
                   >
                     <span
                       className={`w-1 h-3.5 rounded-full ${
-                        isArmed ? 'bg-[#10B981]/35' : 'bg-border'
+                        isArmed ? 'bg-[#34D399]/55' : 'bg-[#5C7C89]/40'
                       }`}
                     />
                     <span
                       className={`w-1 h-5 rounded-full ${
-                        isArmed ? 'bg-[#10B981]/50' : 'bg-border'
+                        isArmed ? 'bg-[#34D399]/80 shadow-[0_0_6px_rgba(52,211,153,0.45)]' : 'bg-[#5C7C89]/55'
                       }`}
                     />
                     <span
                       className={`w-1 h-3 rounded-full ${
-                        isArmed ? 'bg-[#10B981]/35' : 'bg-border'
+                        isArmed ? 'bg-[#34D399]/55' : 'bg-[#5C7C89]/40'
                       }`}
                     />
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-0.5">
-                  <h1 className="text-[20px] font-bold tracking-tight text-ink leading-tight">
+                <div className="relative z-10 flex flex-col gap-0.5">
+                  <h1 className="text-[20px] font-bold tracking-tight text-white leading-tight drop-shadow-[0_2px_8px_rgba(1,20,37,0.65)]">
                     {isArmed
                       ? 'Listening for your safety'
                       : 'Tap to start monitoring'}
                   </h1>
-                  <p className="text-[13px] text-ink-muted">{patternSubtitle}</p>
+                  <p className="text-[13px] text-[#B8D5DF]/80">{patternSubtitle}</p>
                 </div>
 
                 {audio.micError && (
-                  <p className="w-full rounded-xl bg-crimson-soft border border-crimson-border px-3 py-2 text-[12px] font-medium text-[#DC2626]">
+                  <p className="relative z-10 w-full rounded-xl bg-crimson-soft border border-crimson-border px-3 py-2 text-[12px] font-medium text-[#FCA5A5]">
                     {audio.micError}
                   </p>
                 )}
@@ -829,7 +829,7 @@ export default function App() {
                 <div className="flex items-center justify-between text-[10.5px] font-bold tracking-[0.08em] uppercase">
                   <span className="text-ink-muted">AMBIENT SOUND</span>
                   <span
-                    className={isArmed ? 'text-[#0E6F4E]' : 'text-ink-subtle'}
+                    className={isArmed ? 'text-[#34D399]' : 'text-[#5C7C89]'}
                   >
                     {isArmed ? 'AUDIO ACTIVE' : 'AUDIO IDLE'}
                   </span>
@@ -863,8 +863,8 @@ export default function App() {
                           key={idx}
                           className={`h-8 rounded-full flex items-center justify-center text-[10.5px] font-bold tracking-wide transition-colors ${
                             detected
-                              ? 'bg-[#D97706] text-white'
-                              : 'bg-canvas border border-border text-ink-subtle'
+                              ? 'bg-gradient-to-br from-[#F59E0B] to-[#D97706] text-white shadow-[0_0_12px_rgba(245,158,11,0.35)]'
+                              : 'bg-[#011425]/45 border border-[#5C7C89]/40 text-[#B8D5DF]/75'
                           }`}
                         >
                           {detected ? `CLAP ${idx + 1} ✓` : `CLAP ${idx + 1}`}
@@ -880,7 +880,9 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleToggleArm}
-                  className="h-12 rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] active:scale-[0.99] transition-all text-white text-[14.5px] font-semibold inline-flex items-center justify-center gap-2"
+                  className={`h-12 rounded-xl active:scale-[0.99] transition-all text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 ${
+                    isArmed ? 'ping-btn-stop' : 'ping-btn-primary'
+                  }`}
                 >
                   {audio.micStatus === 'requesting' ? (
                     <span>Requesting Mic...</span>
@@ -913,10 +915,10 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveTab('settings')}
-                className="shrink-0 w-full rounded-xl bg-tint border border-[#DCEAE3] px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-tint-soft transition-colors"
+                className="shrink-0 w-full rounded-xl ping-contact-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors"
               >
                 <div className="min-w-0">
-                  <div className="text-[10px] font-bold tracking-[0.08em] uppercase text-[#0E6F4E]">
+                  <div className="text-[10px] font-bold tracking-[0.08em] uppercase text-[#B8D5DF]">
                     EMERGENCY CONTACTS ({contacts.filter((c) => c.enabled).length || (settings.contactPhone ? 1 : 0)})
                   </div>
                   <div className="text-[13.5px] font-bold text-ink truncate leading-tight mt-0.5">
@@ -936,8 +938,8 @@ export default function App() {
                 <span
                   className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
                     audio.micStatus === 'denied' || audio.micStatus === 'error'
-                      ? 'bg-crimson-soft text-[#DC2626]'
-                      : 'bg-surface border border-[#CFE4DA] text-[#0E6F4E]'
+                      ? 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]'
+                      : 'bg-[#B8D5DF] border border-white/40 text-[#011425] shadow-sm'
                   }`}
                 >
                   {audio.micStatus === 'denied' || audio.micStatus === 'error'

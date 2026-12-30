@@ -25,12 +25,12 @@ function getEventMeta(entry: ActivityLogEntry) {
       badge: lower.includes('accepted') ? 'Sent' : 'Failed',
       boxCls:
         entry.tone === 'emerald'
-          ? 'bg-tint-soft text-[#0E6F4E]'
-          : 'bg-crimson-soft text-[#DC2626]',
+          ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
+          : 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-tint-soft text-[#0E6F4E]'
-          : 'bg-crimson-soft text-[#DC2626]',
+          ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
+          : 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
     };
   }
 
@@ -38,57 +38,57 @@ function getEventMeta(entry: ActivityLogEntry) {
     return {
       Icon: MessageCircle,
       badge: lower.includes('accepted') ? 'Accepted' : 'Result',
-      boxCls: 'bg-tint-soft text-[#0E6F4E]',
+      boxCls: 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-tint-soft text-[#0E6F4E]'
-          : 'bg-[#FEF3C7] text-[#92400E]',
+          ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
+          : 'bg-[#F59E0B]/20 border border-[#F59E0B]/35 text-[#FCD34D]',
     };
   }
   if (lower.includes('sms')) {
     return {
       Icon: MessageSquare,
       badge: lower.includes('accepted') ? 'Accepted' : 'Result',
-      boxCls: 'bg-tint-soft text-[#0E6F4E]',
+      boxCls: 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-tint-soft text-[#0E6F4E]'
-          : 'bg-[#FEF3C7] text-[#92400E]',
+          ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
+          : 'bg-[#F59E0B]/20 border border-[#F59E0B]/35 text-[#FCD34D]',
     };
   }
   if (lower.includes('gps') || lower.includes('location')) {
     return {
       Icon: LocateFixed,
       badge: lower.includes('retrieved') ? 'Locked' : 'GPS',
-      boxCls: 'bg-tint-soft text-[#0E6F4E]',
+      boxCls: 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-tint-soft text-[#0E6F4E]'
-          : 'bg-[#FEF3C7] text-[#92400E]',
+          ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
+          : 'bg-[#F59E0B]/20 border border-[#F59E0B]/35 text-[#FCD34D]',
     };
   }
   if (lower.includes('cancelled') || lower.includes('canceled')) {
     return {
       Icon: XCircle,
       badge: 'Safe',
-      boxCls: 'bg-[#F1F5F3] text-ink-muted',
-      pillCls: 'bg-[#F1F5F3] text-ink-muted',
+      boxCls: 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
+      pillCls: 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
     };
   }
   if (lower.includes('countdown') || lower.includes('sos dispatch')) {
     return {
       Icon: Timer,
       badge: 'SOS',
-      boxCls: 'bg-crimson-soft text-[#DC2626]',
-      pillCls: 'bg-crimson-soft text-[#DC2626]',
+      boxCls: 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
+      pillCls: 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
     };
   }
   if (lower.includes('spike') || lower.includes('pattern')) {
     return {
       Icon: AudioWaveform,
       badge: lower.includes('pattern') ? 'Matched' : 'Spike',
-      boxCls: 'bg-[#FEF3C7] text-[#D97706]',
-      pillCls: 'bg-[#FEF3C7] text-[#92400E]',
+      boxCls: 'bg-[#F59E0B]/20 border border-[#F59E0B]/35 text-[#FBBF24]',
+      pillCls: 'bg-[#F59E0B]/20 border border-[#F59E0B]/35 text-[#FCD34D]',
     };
   }
   if (lower.includes('deactivated') || lower.includes('denied')) {
@@ -97,12 +97,12 @@ function getEventMeta(entry: ActivityLogEntry) {
       badge: lower.includes('denied') ? 'Denied' : 'Off',
       boxCls:
         entry.tone === 'red'
-          ? 'bg-crimson-soft text-[#DC2626]'
-          : 'bg-[#F1F5F3] text-ink-muted',
+          ? 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]'
+          : 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
       pillCls:
         entry.tone === 'red'
-          ? 'bg-crimson-soft text-[#DC2626]'
-          : 'bg-[#F1F5F3] text-ink-muted',
+          ? 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]'
+          : 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
     };
   }
   return {
@@ -110,19 +110,19 @@ function getEventMeta(entry: ActivityLogEntry) {
     badge: entry.tone === 'emerald' ? 'Active' : 'Info',
     boxCls:
       entry.tone === 'emerald'
-        ? 'bg-tint-soft text-[#0E6F4E]'
-        : 'bg-[#F1F5F3] text-ink-muted',
+        ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
+        : 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
     pillCls:
       entry.tone === 'emerald'
-        ? 'bg-tint-soft text-[#0E6F4E]'
-        : 'bg-[#F1F5F3] text-ink-muted',
+        ? 'bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399]'
+        : 'bg-[#011425]/55 border border-[#5C7C89]/35 text-[#B8D5DF]',
   };
 }
 
 export default function ActivityView({ entries, onClear }: ActivityViewProps) {
   return (
     <div className="flex-1 min-h-0 flex flex-col">
-      <header className="shrink-0 h-[56px] bg-surface border-b border-border px-5 flex items-center justify-between">
+      <header className="shrink-0 h-[56px] ping-header px-5 flex items-center justify-between">
         <h1 className="text-[18px] font-bold tracking-tight text-ink">
           Activity Log
         </h1>
@@ -134,7 +134,7 @@ export default function ActivityView({ entries, onClear }: ActivityViewProps) {
                 onClear();
               }
             }}
-            className="text-[13px] font-semibold text-[#DC2626] hover:underline"
+            className="text-[13px] font-semibold text-[#FCA5A5] hover:text-white hover:underline"
           >
             Clear
           </button>
