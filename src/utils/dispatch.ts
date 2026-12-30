@@ -1,5 +1,7 @@
 import {
   ChannelDispatchState,
+  ContactDispatchResult,
+  EmergencyContact,
   GeoLocationData,
   PingSettings,
   SosPayload,
@@ -51,7 +53,8 @@ export function normalizePhone(phone: string): {
 export function buildSosPayload(
   settings: PingSettings,
   location: GeoLocationData | null,
-  eventId: string = createSosEventId()
+  eventId: string = createSosEventId(),
+  contacts: EmergencyContact[] = []
 ): SosPayload {
   const baseMessage =
     settings.messageTemplate.trim() ||
@@ -59,6 +62,8 @@ export function buildSosPayload(
 
   const timestamp = new Date().toISOString();
   const mapsUrl = location ? location.mapsUrl : null;
+  const enabledContacts = contacts.filter((c) => c.enabled && c.phone.trim());
+  const primary = enabledContacts[0];
 
   return {
     eventId,
@@ -73,8 +78,9 @@ export function buildSosPayload(
       ? new Date(location.updatedAt).toISOString()
       : null,
     timestamp,
-    contactName: settings.contactName.trim(),
-    contactPhone: settings.contactPhone.trim(),
+    contactName: primary?.name || settings.contactName.trim(),
+    contactPhone: primary?.phone || settings.contactPhone.trim(),
+    contacts: enabledContacts,
     pattern: settings.pattern,
   };
 }
@@ -123,21 +129,74 @@ export function formatAlertText(payload: SosPayload): string {
   return lines.join('\n');
 }
 
+export function buildWhatsAppUrlForPhone(
+  payload: SosPayload,
+  phone: string
+): string {
+  const encoded = encodeURIComponent(formatAlertText(payload));
+  const { digitsForWa } = normalizePhone(phone);
+  if (!digitsForWa) {
+    return `https://wa.me/?text=${encoded}`;
+  }
+  return `https://wa.me/${digitsForWa}?text=${encoded}`;
+}
+
+export function buildSmsUrlForPhone(
+  payload: SosPayload,
+  phone: string
+): string {
+  const encoded = encodeURIComponent(formatAlertText(payload));
+  const { e164ForSms } = normalizePhone(phone);
+  return `sms:${e164ForSms}?body=${encoded}`;
+}
+
 export interface SosApiAutoDispatchResult {
   whatsapp: ChannelDispatchState;
+  sms: ChannelDispatchState;
   telegram: ChannelDispatchState;
+  contacts: ContactDispatchResult[];
+}
+
+function mapOutcome(
+  outcome:
+    | { ok: boolean; status?: number; attempts?: number; error?: string }
+    | undefined,
+  provider: string,
+  fallbackHttp: number
+): ChannelDispatchState {
+  if (!outcome) {
+    return { status: 'not_configured', provider, detail: 'Channel not routed' };
+  }
+  if (outcome.ok) {
+    const retryNote =
+      outcome.attempts && outcome.attempts > 1 ? ' · retried' : '';
+    return {
+      status: 'accepted',
+      provider,
+      attempts: outcome.attempts,
+      detail: `Sent · Accepted (HTTP ${outcome.status || 200})${retryNote}`,
+    };
+  }
+  return {
+    status: 'failed',
+    provider,
+    attempts: outcome.attempts,
+    detail:
+      outcome.error ||
+      `${provider} failed (HTTP ${outcome.status || fallbackHttp})`,
+  };
 }
 
 /**
  * Calls the Vercel serverless endpoint (`POST /api/sos`) to automatically
- * dispatch BOTH Meta WhatsApp Cloud API (hello_world template by default) and
- * Telegram Bot API alerts using server-side credentials.
+ * dispatch per-contact alerts (WhatsApp / SMS / Both with automatic retry)
+ * and Telegram Bot API alert using server-side credentials.
  */
 export async function dispatchViaSosApi(
   payload: SosPayload
 ): Promise<SosApiAutoDispatchResult> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 14000);
+  const timer = window.setTimeout(() => controller.abort(), 16000);
 
   try {
     const res = await fetch('/api/sos', {
@@ -148,6 +207,7 @@ export async function dispatchViaSosApi(
       body: JSON.stringify({
         contactName: payload.contactName,
         contactPhone: payload.contactPhone,
+        contacts: payload.contacts,
         userName: payload.userName,
         message: payload.message,
         mapsUrl: payload.mapsUrl,
@@ -160,58 +220,71 @@ export async function dispatchViaSosApi(
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
       error?: string;
-      whatsapp?: { ok: boolean; status?: number; error?: string };
-      telegram?: { ok: boolean; status?: number; error?: string };
+      whatsapp?: { ok: boolean; status?: number; attempts?: number; error?: string };
+      sms?: { ok: boolean; status?: number; attempts?: number; error?: string };
+      telegram?: { ok: boolean; status?: number; attempts?: number; error?: string };
+      contacts?: Array<{
+        id: string;
+        name: string;
+        phone: string;
+        channel: 'whatsapp' | 'sms' | 'both';
+        whatsapp?: { ok: boolean; status?: number; attempts?: number; error?: string };
+        sms?: { ok: boolean; status?: number; attempts?: number; error?: string };
+      }>;
     } | null;
 
-    if (!data || (!data.whatsapp && !data.telegram)) {
+    if (!data || (!data.whatsapp && !data.telegram && !data.contacts)) {
       const detail =
         data?.error || `HTTP ${res.status} ${res.statusText}`.trim();
       return {
         whatsapp: { status: 'failed', provider: 'WhatsApp Cloud API', detail },
+        sms: { status: 'failed', provider: 'SMS Gateway', detail },
         telegram: { status: 'failed', provider: 'Telegram', detail },
+        contacts: [],
       };
     }
 
-    const whatsapp: ChannelDispatchState = data.whatsapp?.ok
-      ? {
-          status: 'accepted',
-          provider: 'WhatsApp Cloud API',
-          detail: `Sent · Accepted (HTTP ${data.whatsapp.status || 200})`,
-        }
-      : {
-          status: 'failed',
-          provider: 'WhatsApp Cloud API',
-          detail:
-            data.whatsapp?.error ||
-            `WhatsApp failed (HTTP ${data.whatsapp?.status || res.status})`,
-        };
+    const contacts: ContactDispatchResult[] = Array.isArray(data.contacts)
+      ? data.contacts.map((c) => ({
+          id: c.id,
+          name: c.name,
+          phone: c.phone,
+          channel: c.channel,
+          ...(c.whatsapp
+            ? {
+                whatsapp: mapOutcome(
+                  c.whatsapp,
+                  'WhatsApp Cloud API',
+                  res.status
+                ),
+              }
+            : {}),
+          ...(c.sms
+            ? { sms: mapOutcome(c.sms, 'SMS Gateway', res.status) }
+            : {}),
+          whatsappUrl: buildWhatsAppUrlForPhone(payload, c.phone),
+          smsUrl: buildSmsUrlForPhone(payload, c.phone),
+        }))
+      : [];
 
-    const telegram: ChannelDispatchState = data.telegram?.ok
-      ? {
-          status: 'accepted',
-          provider: 'Telegram',
-          detail: `Sent · Accepted (HTTP ${data.telegram.status || 200})`,
-        }
-      : {
-          status: 'failed',
-          provider: 'Telegram',
-          detail:
-            data.telegram?.error ||
-            `Telegram failed (HTTP ${data.telegram?.status || res.status})`,
-        };
-
-    return { whatsapp, telegram };
+    return {
+      whatsapp: mapOutcome(data.whatsapp, 'WhatsApp Cloud API', res.status),
+      sms: mapOutcome(data.sms, 'SMS Gateway', res.status),
+      telegram: mapOutcome(data.telegram, 'Telegram', res.status),
+      contacts,
+    };
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === 'AbortError';
     const detail = isTimeout
-      ? 'Auto-dispatch timed out (14s)'
+      ? 'Auto-dispatch timed out (16s)'
       : err instanceof Error
       ? err.message
       : 'Network error calling /api/sos';
     return {
       whatsapp: { status: 'failed', provider: 'WhatsApp Cloud API', detail },
+      sms: { status: 'failed', provider: 'SMS Gateway', detail },
       telegram: { status: 'failed', provider: 'Telegram', detail },
+      contacts: [],
     };
   } finally {
     window.clearTimeout(timer);

@@ -1,8 +1,9 @@
-import { ActivityLogEntry, PingSettings } from '../types';
+import { ActivityLogEntry, EmergencyContact, PingSettings } from '../types';
 import { normalizePhone } from './dispatch';
 
 const STORAGE_KEY = 'ping_settings_v1';
 const LEGACY_STORAGE_KEY = 'echosos_settings_v1';
+const CONTACTS_KEY = 'ping_contacts_v2';
 const LOG_STORAGE_KEY = 'ping_activity_log_v1';
 const MAX_LOG_ENTRIES = 50;
 
@@ -12,8 +13,7 @@ export const DEFAULT_SETTINGS: PingSettings = {
   contactName: '',
   contactPhone: '',
   onboardingCompleted: false,
-  messageTemplate:
-    'The user may need immediate assistance.',
+  messageTemplate: 'The user may need immediate assistance.',
   pattern: '3-claps',
   threshold: 0.35,
   countdownSeconds: 5,
@@ -25,10 +25,76 @@ export const DEFAULT_SETTINGS: PingSettings = {
 };
 
 /**
- * Existing users who already saved a valid emergency contact skip onboarding.
- * New users (or those missing a valid emergency contact) see the setup screen.
+ * Loads multi-contact array from `ping_contacts_v2`.
+ * Automatically migrates legacy single contact from `ping_settings_v1` if present.
  */
-export function hasValidEmergencyContact(settings: PingSettings): boolean {
+export function loadContacts(): EmergencyContact[] {
+  try {
+    const rawV2 = window.localStorage.getItem(CONTACTS_KEY);
+    if (rawV2) {
+      const parsed = JSON.parse(rawV2);
+      if (Array.isArray(parsed)) {
+        return parsed.filter(
+          (c): c is EmergencyContact =>
+            Boolean(c) &&
+            typeof c.id === 'string' &&
+            typeof c.name === 'string' &&
+            typeof c.phone === 'string'
+        );
+      }
+    }
+
+    // Automatic migration from legacy single contact
+    const legacyRaw =
+      window.localStorage.getItem(STORAGE_KEY) ||
+      window.localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (legacyRaw) {
+      const parsed = JSON.parse(legacyRaw) as Partial<PingSettings>;
+      const name = typeof parsed.contactName === 'string' ? parsed.contactName.trim() : '';
+      const phone = typeof parsed.contactPhone === 'string' ? parsed.contactPhone.trim() : '';
+      if (name && phone && normalizePhone(phone).isValid) {
+        const migrated: EmergencyContact[] = [
+          {
+            id: `contact-migrated-${Date.now()}`,
+            name,
+            phone,
+            channel: 'both',
+            enabled: true,
+          },
+        ];
+        saveContacts(migrated);
+        return migrated;
+      }
+    }
+  } catch {
+    // Ignore storage parse errors
+  }
+  return [];
+}
+
+export function saveContacts(contacts: EmergencyContact[]): void {
+  try {
+    window.localStorage.setItem(CONTACTS_KEY, JSON.stringify(contacts));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function hasValidEmergencyContact(
+  settings: PingSettings,
+  contacts: EmergencyContact[] = loadContacts()
+): boolean {
+  if (
+    contacts.some(
+      (c) =>
+        c.enabled &&
+        c.name.trim().length > 0 &&
+        c.phone.trim().length > 0 &&
+        normalizePhone(c.phone).isValid
+    )
+  ) {
+    return true;
+  }
   return (
     settings.contactName.trim().length > 0 &&
     settings.contactPhone.trim().length > 0 &&

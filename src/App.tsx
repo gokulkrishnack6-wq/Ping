@@ -23,6 +23,7 @@ import {
   ActivityLogEntry,
   AppPhase,
   DispatchState,
+  EmergencyContact,
   LogTone,
   MicStatus,
   PingSettings,
@@ -34,15 +35,16 @@ import {
   buildSosPayload,
   buildWhatsAppUrl,
   createSosEventId,
-  dispatchViaBackend,
   dispatchViaSosApi,
   sendWebhookAlert,
 } from './utils/dispatch';
 import {
   clearActivityLogStorage,
   loadActivityLog,
+  loadContacts,
   loadSettings,
   saveActivityLog,
+  saveContacts,
   saveSettings,
   shouldShowOnboarding,
 } from './utils/storage';
@@ -51,6 +53,9 @@ type SetupStep = 'welcome' | 'profile' | 'done';
 
 export default function App() {
   const [settings, setSettings] = useState<PingSettings>(() => loadSettings());
+  const [contacts, setContacts] = useState<EmergencyContact[]>(() =>
+    loadContacts()
+  );
   const [setupStep, setSetupStep] = useState<SetupStep>(() =>
     shouldShowOnboarding(loadSettings()) ? 'welcome' : 'done'
   );
@@ -82,6 +87,7 @@ export default function App() {
     telegram: { status: 'pending', detail: 'Waiting for SOS trigger' },
     whatsapp: { status: 'pending', detail: 'Waiting for SOS trigger' },
     sms: { status: 'pending', detail: 'Waiting for SOS trigger' },
+    contacts: [],
     webhookStatus: 'idle',
     webhookDetail: 'Not configured',
     whatsappUrl: null,
@@ -126,6 +132,22 @@ export default function App() {
     saveSettings(next);
   }, []);
 
+  const updateContacts = useCallback(
+    (next: EmergencyContact[]) => {
+      setContacts(next);
+      saveContacts(next);
+      const firstEnabled = next.find((c) => c.enabled) || next[0];
+      if (firstEnabled) {
+        updateSettings({
+          ...settings,
+          contactName: firstEnabled.name,
+          contactPhone: firstEnabled.phone,
+        });
+      }
+    },
+    [settings, updateSettings]
+  );
+
   const wakeLock = useWakeLock();
   const geo = useGeolocation(phase === 'armed' || phase === 'countdown', {
     onFix: (loc) => {
@@ -156,7 +178,12 @@ export default function App() {
     setPinModalAction(null);
 
     const eventId = createSosEventId();
-    const initialPayload = buildSosPayload(settings, geo.location, eventId);
+    const initialPayload = buildSosPayload(
+      settings,
+      geo.location,
+      eventId,
+      contacts
+    );
     const initialWa = buildWhatsAppUrl(initialPayload);
     const initialSms = buildSmsUrl(initialPayload);
 
@@ -166,6 +193,7 @@ export default function App() {
       telegram: { status: 'pending', detail: 'Sending…' },
       whatsapp: { status: 'pending', detail: 'Preparing automatic dispatch…' },
       sms: { status: 'pending', detail: 'Preparing automatic dispatch…' },
+      contacts: [],
       webhookStatus: settings.webhookUrl.trim() ? 'sending' : 'idle',
       webhookDetail: settings.webhookUrl.trim()
         ? 'Waiting for GPS fix...'
@@ -181,7 +209,7 @@ export default function App() {
     const freshLoc = await geo.getFreshLocation(3500);
     if (cancelledRef.current) return;
 
-    const finalPayload = buildSosPayload(settings, freshLoc, eventId);
+    const finalPayload = buildSosPayload(settings, freshLoc, eventId, contacts);
     const whatsappUrl = buildWhatsAppUrl(finalPayload);
     const smsUrl = buildSmsUrl(finalPayload);
 
@@ -197,14 +225,12 @@ export default function App() {
     }));
 
     const sosApiPromise = dispatchViaSosApi(finalPayload);
-    const backendPromise = dispatchViaBackend(finalPayload);
     const webhookPromise = settings.webhookUrl.trim()
       ? sendWebhookAlert(settings.webhookUrl, finalPayload)
       : Promise.resolve(null);
 
-    const [sosApiResult, backendResult, webhookResult] = await Promise.all([
+    const [sosApiResult, webhookResult] = await Promise.all([
       sosApiPromise,
-      backendPromise,
       webhookPromise,
     ]);
     if (cancelledRef.current) return;
@@ -212,7 +238,8 @@ export default function App() {
     setDispatchState({
       telegram: sosApiResult.telegram,
       whatsapp: sosApiResult.whatsapp,
-      sms: backendResult.sms,
+      sms: sosApiResult.sms,
+      contacts: sosApiResult.contacts,
       webhookStatus: webhookResult
         ? webhookResult.ok
           ? 'accepted'
@@ -224,8 +251,8 @@ export default function App() {
       whatsappUrl,
       smsUrl,
       gpsFetching: false,
-      dispatchedAt: backendResult.dispatchedAt || new Date().toISOString(),
-      duplicatePrevented: backendResult.duplicate,
+      dispatchedAt: new Date().toISOString(),
+      duplicatePrevented: false,
     });
 
     appendLog(
@@ -237,8 +264,8 @@ export default function App() {
       sosApiResult.telegram.status === 'accepted' ? 'emerald' : 'red'
     );
     appendLog(
-      `SMS: ${backendResult.sms.status}`,
-      backendResult.sms.status === 'accepted' ? 'emerald' : 'amber'
+      `SMS auto-dispatch: ${sosApiResult.sms.detail}`,
+      sosApiResult.sms.status === 'accepted' ? 'emerald' : 'amber'
     );
 
     if (webhookResult) {
@@ -247,7 +274,7 @@ export default function App() {
         webhookResult.ok ? 'emerald' : 'red'
       );
     }
-  }, [appendLog, clearCountdownTimer, geo, settings]);
+  }, [appendLog, clearCountdownTimer, contacts, geo, settings]);
 
   const startCountdown = useCallback(
     (sourceLabel: string) => {
@@ -459,6 +486,28 @@ export default function App() {
       onboardingCompleted: true,
     };
     updateSettings(next);
+
+    // Ensure primary emergency contact is stored in ping_contacts_v2
+    const existing = contacts.find(
+      (c) =>
+        c.phone.replace(/[^\d]/g, '') ===
+        profile.contactPhone.replace(/[^\d]/g, '')
+    );
+    if (!existing && profile.contactPhone.trim()) {
+      const updatedContacts: EmergencyContact[] = [
+        {
+          id: `contact-${Date.now()}`,
+          name: profile.contactName,
+          phone: profile.contactPhone,
+          channel: 'both',
+          enabled: true,
+        },
+        ...contacts,
+      ];
+      setContacts(updatedContacts);
+      saveContacts(updatedContacts);
+    }
+
     setSetupStep('done');
     setEditingProfile(false);
     appendLog(`Profile saved (${profile.contactName})`, 'emerald');
@@ -714,26 +763,39 @@ export default function App() {
                 </div>
               </article>
 
-              {/* 4. Primary Action Button */}
-              <button
-                type="button"
-                onClick={handleToggleArm}
-                className="shrink-0 w-full h-12 rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] active:scale-[0.99] transition-all text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2"
-              >
-                {audio.micStatus === 'requesting' ? (
-                  <span>Requesting Microphone...</span>
-                ) : isArmed ? (
-                  <>
-                    <Square
-                      className="w-3.5 h-3.5 fill-current"
-                      aria-hidden="true"
-                    />
-                    <span>Stop Monitoring</span>
-                  </>
-                ) : (
-                  <span>Start Monitoring</span>
-                )}
-              </button>
+              {/* 4. Primary Action Row: Monitor Toggle + One-Tap SOS */}
+              <div className="shrink-0 grid grid-cols-[1fr_auto] gap-2">
+                <button
+                  type="button"
+                  onClick={handleToggleArm}
+                  className="h-12 rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] active:scale-[0.99] transition-all text-white text-[14.5px] font-semibold inline-flex items-center justify-center gap-2"
+                >
+                  {audio.micStatus === 'requesting' ? (
+                    <span>Requesting Mic...</span>
+                  ) : isArmed ? (
+                    <>
+                      <Square
+                        className="w-3.5 h-3.5 fill-current"
+                        aria-hidden="true"
+                      />
+                      <span>Stop Monitoring</span>
+                    </>
+                  ) : (
+                    <span>Start Monitoring</span>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    audio.setPaused(true);
+                    startCountdown('One-tap SOS activated');
+                  }}
+                  className="h-12 px-4 rounded-xl bg-[#DC2626] hover:bg-[#B91C1C] active:scale-[0.98] transition-all text-white text-[13.5px] font-extrabold tracking-wide shrink-0"
+                >
+                  SOS
+                </button>
+              </div>
 
               {/* 5. Emergency Contact Strip */}
               <button
@@ -743,13 +805,19 @@ export default function App() {
               >
                 <div className="min-w-0">
                   <div className="text-[10px] font-bold tracking-[0.08em] uppercase text-[#0E6F4E]">
-                    EMERGENCY CONTACT
+                    EMERGENCY CONTACTS ({contacts.filter((c) => c.enabled).length || (settings.contactPhone ? 1 : 0)})
                   </div>
                   <div className="text-[13.5px] font-bold text-ink truncate leading-tight mt-0.5">
-                    {settings.contactName.trim() || 'Not configured'}
+                    {contacts.find((c) => c.enabled)?.name ||
+                      settings.contactName.trim() ||
+                      'Not configured'}
+                    {contacts.filter((c) => c.enabled).length > 1 &&
+                      ` +${contacts.filter((c) => c.enabled).length - 1} more`}
                   </div>
                   <div className="text-[11.5px] text-ink-muted tabular-nums truncate">
-                    {settings.contactPhone.trim() || 'Tap to add number'}
+                    {contacts.find((c) => c.enabled)?.phone ||
+                      settings.contactPhone.trim() ||
+                      'Tap to add number'}
                   </div>
                 </div>
 
@@ -778,9 +846,11 @@ export default function App() {
         {activeTab === 'settings' && (
           <SettingsView
             settings={settings}
+            contacts={contacts}
             micStatus={audio.micStatus}
             geoStatus={geo.status}
             onChange={updateSettings}
+            onContactsChange={updateContacts}
             onEditProfile={() => setEditingProfile(true)}
             onSimulateTrigger={handleSimulateTrigger}
           />

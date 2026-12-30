@@ -1,10 +1,13 @@
 /**
- * Web Audio API repeating emergency alarm + haptic vibration helper.
+ * Web Audio API emergency beep, loud dual-tone siren, and haptic vibration helper.
  * Uses OscillatorNode directly so zero external audio files are needed.
  */
 
 let alarmCtx: AudioContext | null = null;
 let alarmIntervalId: number | null = null;
+let sirenOsc: OscillatorNode | null = null;
+let sirenGain: GainNode | null = null;
+let sirenSweepTimer: number | null = null;
 
 function ensureAlarmContext(): AudioContext | null {
   try {
@@ -82,10 +85,73 @@ export function startAlarm(soundEnabled: boolean, vibrationEnabled = true): void
   }, 650);
 }
 
+/**
+ * Loud sweeping emergency siren (700Hz <-> 1400Hz) for active SOS screen.
+ */
+export function startSiren(): boolean {
+  stopSiren();
+  const ctx = ensureAlarmContext();
+  if (!ctx) return false;
+
+  try {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(720, ctx.currentTime);
+    gain.gain.setValueAtTime(0.32, ctx.currentTime);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+
+    sirenOsc = osc;
+    sirenGain = gain;
+
+    let high = false;
+    sirenSweepTimer = window.setInterval(() => {
+      if (!sirenOsc || !alarmCtx) return;
+      high = !high;
+      const now = alarmCtx.currentTime;
+      sirenOsc.frequency.cancelScheduledValues(now);
+      sirenOsc.frequency.linearRampToValueAtTime(high ? 1380 : 720, now + 0.42);
+    }, 450);
+
+    return true;
+  } catch {
+    stopSiren();
+    return false;
+  }
+}
+
+export function stopSiren(): void {
+  if (sirenSweepTimer !== null) {
+    window.clearInterval(sirenSweepTimer);
+    sirenSweepTimer = null;
+  }
+  if (sirenOsc) {
+    try {
+      sirenOsc.stop();
+      sirenOsc.disconnect();
+    } catch {
+      // Ignore already stopped oscillator
+    }
+    sirenOsc = null;
+  }
+  if (sirenGain) {
+    try {
+      sirenGain.disconnect();
+    } catch {
+      // Ignore disconnect errors
+    }
+    sirenGain = null;
+  }
+}
+
 export function stopAlarm(): void {
   if (alarmIntervalId !== null) {
     window.clearInterval(alarmIntervalId);
     alarmIntervalId = null;
   }
+  stopSiren();
   triggerHaptic(0);
 }

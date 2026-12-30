@@ -9,9 +9,20 @@ interface VercelResLike {
   setHeader: (name: string, value: string) => void;
 }
 
+type AlertChannel = 'whatsapp' | 'sms' | 'both';
+
+interface IncomingContact {
+  id?: string;
+  name?: string;
+  phone?: string;
+  channel?: AlertChannel;
+  enabled?: boolean;
+}
+
 interface SosRequestBody {
   contactName?: string;
   contactPhone?: string;
+  contacts?: IncomingContact[];
   userName?: string;
   message?: string;
   mapsUrl?: string | null;
@@ -22,28 +33,58 @@ interface SosRequestBody {
 interface ChannelOutcome {
   ok: boolean;
   status: number;
+  attempts: number;
   error?: string;
 }
 
-const REQUEST_TIMEOUT_MS = 10000;
+interface ContactOutcome {
+  id: string;
+  name: string;
+  phone: string;
+  channel: AlertChannel;
+  whatsapp?: ChannelOutcome;
+  sms?: ChannelOutcome;
+}
 
-/**
- * Strips +, spaces, dashes, and non-digits.
- * Prepends "91" for bare 10-digit Indian mobile numbers.
- */
+const REQUEST_TIMEOUT_MS = 10000;
+const RETRY_DELAY_MS = 800;
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 function normalizePhoneDigits(raw: string): string {
   const digits = raw.replace(/[^\d]/g, '');
-  if (digits.length === 10) {
-    return `91${digits}`;
-  }
+  if (digits.length === 10) return `91${digits}`;
   return digits;
 }
 
-async function sendMetaWhatsApp(
+async function withOneRetry(
+  fn: () => Promise<Omit<ChannelOutcome, 'attempts'>>
+): Promise<ChannelOutcome> {
+  const first = await fn();
+  if (first.ok) {
+    return { ...first, attempts: 1 };
+  }
+  // Do not retry permanent config / validation errors
+  if (
+    first.error?.startsWith('Missing server env var') ||
+    first.status === 400 ||
+    first.status === 401 ||
+    first.status === 403
+  ) {
+    return { ...first, attempts: 1 };
+  }
+  await sleep(RETRY_DELAY_MS);
+  const second = await fn();
+  return { ...second, attempts: 2 };
+}
+
+async function sendMetaWhatsAppOnce(
   normalizedPhone: string,
   userName: string,
   mapsUrl: string | null
-): Promise<ChannelOutcome> {
+): Promise<Omit<ChannelOutcome, 'attempts'>> {
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
   const accessToken = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
 
@@ -70,23 +111,6 @@ async function sendMetaWhatsApp(
     phoneNumberId
   )}/messages`;
 
-  // Using Meta's pre-approved "hello_world" template for initial testing.
-  // Once your custom template (e.g. "emergency_alert") is approved in Meta Business Manager,
-  // replace the `template` object below with:
-  //
-  // template: {
-  //   name: 'emergency_alert',
-  //   language: { code: 'en_US' },
-  //   components: [
-  //     {
-  //       type: 'body',
-  //       parameters: [
-  //         { type: 'text', text: userName },
-  //         { type: 'text', text: mapsUrl || 'Location unavailable' },
-  //       ],
-  //     },
-  //   ],
-  // }
   void userName;
   void mapsUrl;
 
@@ -128,10 +152,7 @@ async function sendMetaWhatsApp(
       };
     }
 
-    return {
-      ok: true,
-      status: response.status,
-    };
+    return { ok: true, status: response.status };
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === 'AbortError';
     return {
@@ -148,7 +169,120 @@ async function sendMetaWhatsApp(
   }
 }
 
-async function sendTelegramAlert(text: string): Promise<ChannelOutcome> {
+async function sendSmsOnce(
+  normalizedPhone: string,
+  text: string
+): Promise<Omit<ChannelOutcome, 'attempts'>> {
+  const twilioSid = process.env.TWILIO_ACCOUNT_SID?.trim();
+  const twilioToken = process.env.TWILIO_AUTH_TOKEN?.trim();
+  const twilioFrom = process.env.TWILIO_FROM_NUMBER?.trim();
+
+  if (twilioSid && twilioToken && twilioFrom) {
+    const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(
+      twilioSid
+    )}/Messages.json`;
+    const auth = Buffer.from(`${twilioSid}:${twilioToken}`).toString('base64');
+    const form = new URLSearchParams({
+      To: `+${normalizedPhone}`,
+      From: twilioFrom,
+      Body: text,
+    });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${auth}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: form.toString(),
+        signal: controller.signal,
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        message?: string;
+      };
+      if (!response.ok) {
+        return {
+          ok: false,
+          status: response.status,
+          error: data.message || `Twilio error (HTTP ${response.status})`,
+        };
+      }
+      return { ok: true, status: response.status };
+    } catch (err) {
+      const isTimeout = err instanceof Error && err.name === 'AbortError';
+      return {
+        ok: false,
+        status: isTimeout ? 504 : 0,
+        error: isTimeout
+          ? 'SMS request timed out (10s)'
+          : err instanceof Error
+          ? err.message
+          : 'Network error calling Twilio',
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const msg91Key = process.env.MSG91_AUTH_KEY?.trim();
+  const msg91Template = process.env.MSG91_TEMPLATE_ID?.trim();
+  if (msg91Key && msg91Template) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch('https://control.msg91.com/api/v5/flow/', {
+        method: 'POST',
+        headers: {
+          authkey: msg91Key,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          template_id: msg91Template,
+          short_url: '0',
+          recipients: [{ mobiles: normalizedPhone, message: text }],
+        }),
+        signal: controller.signal,
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        type?: string;
+        message?: string;
+      };
+      if (!response.ok || data.type === 'error') {
+        return {
+          ok: false,
+          status: response.status,
+          error: data.message || `MSG91 error (HTTP ${response.status})`,
+        };
+      }
+      return { ok: true, status: response.status };
+    } catch (err) {
+      const isTimeout = err instanceof Error && err.name === 'AbortError';
+      return {
+        ok: false,
+        status: isTimeout ? 504 : 0,
+        error: isTimeout
+          ? 'SMS request timed out (10s)'
+          : err instanceof Error
+          ? err.message
+          : 'Network error calling MSG91',
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return {
+    ok: false,
+    status: 0,
+    error: 'Missing server env var(s): TWILIO_* or MSG91_*',
+  };
+}
+
+async function sendTelegramOnce(
+  text: string
+): Promise<Omit<ChannelOutcome, 'attempts'>> {
   const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
 
@@ -170,35 +304,23 @@ async function sendTelegramAlert(text: string): Promise<ChannelOutcome> {
   try {
     const response = await fetch(endpoint, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-      }),
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: chatId, text }),
       signal: controller.signal,
     });
-
     const data = (await response.json().catch(() => ({}))) as {
       ok?: boolean;
       description?: string;
     };
-
     if (!response.ok || data.ok === false) {
       return {
         ok: false,
         status: response.status,
         error:
-          data.description ||
-          `Telegram API error (HTTP ${response.status})`,
+          data.description || `Telegram API error (HTTP ${response.status})`,
       };
     }
-
-    return {
-      ok: true,
-      status: response.status,
-    };
+    return { ok: true, status: response.status };
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === 'AbortError';
     return {
@@ -219,10 +341,9 @@ export default async function handler(req: VercelReqLike, res: VercelResLike) {
   res.setHeader('Cache-Control', 'no-store');
 
   if (req.method !== 'POST') {
-    return res.status(405).json({
-      ok: false,
-      error: 'Method not allowed. Use POST.',
-    });
+    return res
+      .status(405)
+      .json({ ok: false, error: 'Method not allowed. Use POST.' });
   }
 
   let body: SosRequestBody;
@@ -242,14 +363,6 @@ export default async function handler(req: VercelReqLike, res: VercelResLike) {
     typeof body.userName === 'string' && body.userName.trim()
       ? body.userName.trim()
       : 'Not specified';
-  const contactName =
-    typeof body.contactName === 'string' && body.contactName.trim()
-      ? body.contactName.trim()
-      : 'Not specified';
-  const contactPhone =
-    typeof body.contactPhone === 'string' && body.contactPhone.trim()
-      ? body.contactPhone.trim()
-      : '';
   const customMessage =
     typeof body.message === 'string' && body.message.trim()
       ? body.message.trim()
@@ -283,7 +396,21 @@ export default async function handler(req: VercelReqLike, res: VercelResLike) {
       }) + ' IST';
   }
 
-  const normalizedPhone = normalizePhoneDigits(contactPhone);
+  // Normalize incoming contacts list (fallback to legacy single contact fields)
+  const rawContacts: IncomingContact[] =
+    Array.isArray(body.contacts) && body.contacts.length > 0
+      ? body.contacts.filter((c) => c && c.enabled !== false && c.phone?.trim())
+      : body.contactPhone?.trim()
+      ? [
+          {
+            id: 'primary',
+            name: body.contactName || 'Emergency Contact',
+            phone: body.contactPhone,
+            channel: 'both',
+            enabled: true,
+          },
+        ]
+      : [];
 
   const locationLines = mapsUrl
     ? [
@@ -294,51 +421,98 @@ export default async function handler(req: VercelReqLike, res: VercelResLike) {
       ]
     : ['📍 Live Location: Unavailable (GPS denied, timed out, or pending)'];
 
-  const telegramText = [
+  const contactsSummary =
+    rawContacts.length > 0
+      ? rawContacts
+          .map(
+            (c) =>
+              `${c.name || 'Contact'} (${c.phone}) [${(
+                c.channel || 'both'
+              ).toUpperCase()}]`
+          )
+          .join(', ')
+      : 'None configured';
+
+  const alertText = [
     '🚨 EMERGENCY SOS ALERT — PING 🚨',
     '',
     customMessage,
     '',
     `👤 User: ${userName}`,
-    `📞 Emergency Contact: ${contactName} (${contactPhone || 'Not provided'})`,
+    `📞 Contacts: ${contactsSummary}`,
     `🕒 Time: ${formattedTime}`,
     ...locationLines,
   ].join('\n');
 
-  // Dispatch WhatsApp Cloud API & Telegram in parallel so one failure never blocks the other.
-  const [waSettled, tgSettled] = await Promise.allSettled([
-    sendMetaWhatsApp(normalizedPhone, userName, mapsUrl),
-    sendTelegramAlert(telegramText),
+  // Dispatch every enabled contact strictly along its chosen channel(s) with retry
+  const contactPromises = rawContacts.map(async (c): Promise<ContactOutcome> => {
+    const channel: AlertChannel =
+      c.channel === 'whatsapp' || c.channel === 'sms' ? c.channel : 'both';
+    const normalizedPhone = normalizePhoneDigits(c.phone || '');
+    const shouldWa = channel === 'whatsapp' || channel === 'both';
+    const shouldSms = channel === 'sms' || channel === 'both';
+
+    const [waRes, smsRes] = await Promise.all([
+      shouldWa
+        ? withOneRetry(() => sendMetaWhatsAppOnce(normalizedPhone, userName, mapsUrl))
+        : Promise.resolve(undefined),
+      shouldSms
+        ? withOneRetry(() => sendSmsOnce(normalizedPhone, alertText))
+        : Promise.resolve(undefined),
+    ]);
+
+    return {
+      id: c.id || `contact-${normalizedPhone}`,
+      name: c.name || 'Emergency Contact',
+      phone: c.phone || '',
+      channel,
+      ...(waRes ? { whatsapp: waRes } : {}),
+      ...(smsRes ? { sms: smsRes } : {}),
+    };
+  });
+
+  const [contactResults, telegram] = await Promise.all([
+    Promise.all(contactPromises),
+    withOneRetry(() => sendTelegramOnce(alertText)),
   ]);
 
+  // Aggregate backward-compatible top-level whatsapp/sms summaries
+  const waOutcomes = contactResults
+    .map((c) => c.whatsapp)
+    .filter((v): v is ChannelOutcome => Boolean(v));
+  const smsOutcomes = contactResults
+    .map((c) => c.sms)
+    .filter((v): v is ChannelOutcome => Boolean(v));
+
   const whatsapp: ChannelOutcome =
-    waSettled.status === 'fulfilled'
-      ? waSettled.value
-      : {
-          ok: false,
-          status: 0,
-          error:
-            waSettled.reason instanceof Error
-              ? waSettled.reason.message
-              : 'Unexpected WhatsApp error',
-        };
+    waOutcomes.length === 0
+      ? { ok: false, status: 0, attempts: 0, error: 'No contact routed to WhatsApp' }
+      : waOutcomes.some((w) => w.ok)
+      ? {
+          ok: true,
+          status: waOutcomes.find((w) => w.ok)!.status,
+          attempts: Math.max(...waOutcomes.map((w) => w.attempts)),
+        }
+      : waOutcomes[0];
 
-  const telegram: ChannelOutcome =
-    tgSettled.status === 'fulfilled'
-      ? tgSettled.value
-      : {
-          ok: false,
-          status: 0,
-          error:
-            tgSettled.reason instanceof Error
-              ? tgSettled.reason.message
-              : 'Unexpected Telegram error',
-        };
+  const sms: ChannelOutcome =
+    smsOutcomes.length === 0
+      ? { ok: false, status: 0, attempts: 0, error: 'No contact routed to SMS' }
+      : smsOutcomes.some((s) => s.ok)
+      ? {
+          ok: true,
+          status: smsOutcomes.find((s) => s.ok)!.status,
+          attempts: Math.max(...smsOutcomes.map((s) => s.attempts)),
+        }
+      : smsOutcomes[0];
 
-  const anyOk = whatsapp.ok || telegram.ok;
+  const anyOk = telegram.ok || whatsapp.ok || sms.ok;
+
   return res.status(anyOk ? 200 : 500).json({
     ok: anyOk,
     whatsapp,
+    sms,
     telegram,
+    contacts: contactResults,
   });
 }

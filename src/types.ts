@@ -4,6 +4,16 @@ export type AppPhase = 'idle' | 'armed' | 'countdown' | 'sent';
 
 export type MicStatus = 'idle' | 'requesting' | 'listening' | 'denied' | 'error';
 
+export type AlertChannel = 'whatsapp' | 'sms' | 'both';
+
+export interface EmergencyContact {
+  id: string;
+  name: string;
+  phone: string;
+  channel: AlertChannel;
+  enabled: boolean;
+}
+
 export interface PingSettings {
   userName: string;
   userPhone: string;
@@ -53,6 +63,7 @@ export interface SosPayload {
   timestamp: string;
   contactName: string;
   contactPhone: string;
+  contacts: EmergencyContact[];
   pattern: PatternMode;
 }
 
@@ -68,6 +79,18 @@ export interface ChannelDispatchState {
   detail: string;
   provider?: string;
   providerMessageId?: string;
+  attempts?: number;
+}
+
+export interface ContactDispatchResult {
+  id: string;
+  name: string;
+  phone: string;
+  channel: AlertChannel;
+  whatsapp?: ChannelDispatchState;
+  sms?: ChannelDispatchState;
+  whatsappUrl?: string;
+  smsUrl?: string;
 }
 
 export type WebhookStatus = 'idle' | 'sending' | 'accepted' | 'failed';
@@ -76,6 +99,7 @@ export interface DispatchState {
   telegram: ChannelDispatchState;
   whatsapp: ChannelDispatchState;
   sms: ChannelDispatchState;
+  contacts: ContactDispatchResult[];
   webhookStatus: WebhookStatus;
   webhookDetail: string;
   whatsappUrl: string | null;

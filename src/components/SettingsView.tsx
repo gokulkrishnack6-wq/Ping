@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react';
-import { Fingerprint, Lock, Zap } from 'lucide-react';
-import { GeoStatus, MicStatus, PatternMode, PingSettings } from '../types';
+import { Fingerprint, Lock, Plus, Trash2, Zap } from 'lucide-react';
+import {
+  AlertChannel,
+  EmergencyContact,
+  GeoStatus,
+  MicStatus,
+  PatternMode,
+  PingSettings,
+} from '../types';
+import { normalizePhone } from '../utils/dispatch';
 import {
   getLockMode,
   hasAppPin,
@@ -13,9 +21,11 @@ import {
 
 interface SettingsViewProps {
   settings: PingSettings;
+  contacts: EmergencyContact[];
   micStatus: MicStatus;
   geoStatus: GeoStatus;
   onChange: (next: PingSettings) => void;
+  onContactsChange: (next: EmergencyContact[]) => void;
   onEditProfile: () => void;
   onSimulateTrigger: () => void;
 }
@@ -62,12 +72,20 @@ function Toggle({
 
 export default function SettingsView({
   settings,
+  contacts,
   micStatus,
   geoStatus,
   onChange,
+  onContactsChange,
   onEditProfile,
   onSimulateTrigger,
 }: SettingsViewProps) {
+  const [newName, setNewName] = useState('');
+  const [newPhone, setNewPhone] = useState('');
+  const [newChannel, setNewChannel] = useState<AlertChannel>('both');
+  const [contactError, setContactError] = useState('');
+  const [showAddContact, setShowAddContact] = useState(false);
+
   const [platformSupported, setPlatformSupported] = useState(false);
   const [deviceRegistered, setDeviceRegistered] = useState(() =>
     hasDeviceLockCredential()
@@ -143,6 +161,46 @@ export default function SettingsView({
     }
   }
 
+  function handleAddContact() {
+    setContactError('');
+    const name = newName.trim();
+    const rawPhone = newPhone.trim();
+    if (name.length < 2) {
+      setContactError('Enter a contact name.');
+      return;
+    }
+    const norm = normalizePhone(rawPhone);
+    if (!rawPhone || !norm.isValid) {
+      setContactError('Enter a valid 10-digit number (e.g. 9876543210).');
+      return;
+    }
+    const added: EmergencyContact = {
+      id: `contact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      phone: norm.e164ForSms,
+      channel: newChannel,
+      enabled: true,
+    };
+    onContactsChange([...contacts, added]);
+    setNewName('');
+    setNewPhone('');
+    setNewChannel('both');
+    setShowAddContact(false);
+  }
+
+  function handleUpdateContact(
+    id: string,
+    patch: Partial<EmergencyContact>
+  ) {
+    onContactsChange(
+      contacts.map((c) => (c.id === id ? { ...c, ...patch } : c))
+    );
+  }
+
+  function handleRemoveContact(id: string) {
+    onContactsChange(contacts.filter((c) => c.id !== id));
+  }
+
   const micBadge =
     micStatus === 'listening'
       ? { text: 'Granted', cls: 'bg-tint-soft text-[#0E6F4E]' }
@@ -192,27 +250,142 @@ export default function SettingsView({
           </div>
         </section>
 
-        {/* Emergency Contact */}
+        {/* Emergency Contacts (Multi-Contact Routing) */}
         <section className="flex flex-col gap-1.5">
-          <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
-            Emergency Contact
-          </h2>
-          <div className="safety-card rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
-            <div className="min-w-0">
-              <div className="text-[14px] font-semibold text-ink truncate">
-                {settings.contactName.trim() || 'Not set'}
-              </div>
-              <div className="text-[12.5px] text-ink-muted tabular-nums">
-                {settings.contactPhone.trim() || 'No phone number'}
-              </div>
-            </div>
+          <div className="flex items-center justify-between px-1">
+            <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted">
+              Emergency Contacts ({contacts.filter((c) => c.enabled).length})
+            </h2>
             <button
               type="button"
-              onClick={onEditProfile}
-              className="text-[13px] font-semibold text-[#0E6F4E] hover:underline shrink-0"
+              onClick={() => {
+                setContactError('');
+                setShowAddContact((v) => !v);
+              }}
+              className="text-[12px] font-semibold text-[#0E6F4E] inline-flex items-center gap-1 hover:underline"
             >
-              Edit
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              {showAddContact ? 'Close' : 'Add'}
             </button>
+          </div>
+
+          <div className="safety-card rounded-2xl divide-y divide-border overflow-hidden">
+            {contacts.length === 0 ? (
+              <div className="px-4 py-3 text-[13px] text-ink-muted">
+                No emergency contacts saved. Tap Add to configure one.
+              </div>
+            ) : (
+              contacts.map((contact) => (
+                <div key={contact.id} className="p-3.5 flex flex-col gap-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-[14px] font-semibold text-ink truncate">
+                        {contact.name}
+                      </div>
+                      <div className="text-[12px] text-ink-muted tabular-nums">
+                        {contact.phone}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Toggle
+                        checked={contact.enabled}
+                        label={`Enable ${contact.name}`}
+                        onToggle={() =>
+                          handleUpdateContact(contact.id, {
+                            enabled: !contact.enabled,
+                          })
+                        }
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveContact(contact.id)}
+                        aria-label={`Remove ${contact.name}`}
+                        className="w-7 h-7 rounded-lg text-ink-subtle hover:text-[#DC2626] hover:bg-crimson-soft flex items-center justify-center transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Per-Contact Channel Routing */}
+                  <div
+                    className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-canvas border border-border"
+                    role="radiogroup"
+                    aria-label={`Channel for ${contact.name}`}
+                  >
+                    {(['whatsapp', 'sms', 'both'] as const).map((ch) => {
+                      const active = contact.channel === ch;
+                      return (
+                        <button
+                          key={ch}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() =>
+                            handleUpdateContact(contact.id, { channel: ch })
+                          }
+                          className={`h-7 rounded-md text-[11px] font-semibold capitalize transition-colors ${
+                            active
+                              ? 'bg-[#0E6F4E] text-white'
+                              : 'text-ink-muted hover:text-ink'
+                          }`}
+                        >
+                          {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))
+            )}
+
+            {showAddContact && (
+              <div className="p-3.5 bg-canvas/60 flex flex-col gap-2">
+                <input
+                  type="text"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  placeholder="Contact name (e.g. Amma)"
+                  className="w-full h-10 px-3 rounded-xl bg-white border border-border text-[13px] text-ink focus:border-[#0E6F4E] focus:outline-none"
+                />
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  placeholder="Phone (e.g. +91 9876543210)"
+                  className="w-full h-10 px-3 rounded-xl bg-white border border-border text-[13px] text-ink tabular-nums focus:border-[#0E6F4E] focus:outline-none"
+                />
+                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-white border border-border">
+                  {(['whatsapp', 'sms', 'both'] as const).map((ch) => (
+                    <button
+                      key={ch}
+                      type="button"
+                      onClick={() => setNewChannel(ch)}
+                      className={`h-8 rounded-md text-[11px] font-semibold transition-colors ${
+                        newChannel === ch
+                          ? 'bg-[#0E6F4E] text-white'
+                          : 'text-ink-muted'
+                      }`}
+                    >
+                      {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+                {contactError && (
+                  <p className="text-[11.5px] font-medium text-[#DC2626]">
+                    {contactError}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={handleAddContact}
+                  className="w-full h-10 rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] text-white text-[13px] font-semibold"
+                >
+                  Save Contact
+                </button>
+              </div>
+            )}
           </div>
         </section>
 
