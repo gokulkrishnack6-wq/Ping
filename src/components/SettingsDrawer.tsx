@@ -1,4 +1,4 @@
-import { Link2, Phone, X, Zap } from 'lucide-react';
+import { Link2, Phone, User, X, Zap } from 'lucide-react';
 import { PingSettings, PatternMode } from '../types';
 import { normalizePhone } from '../utils/dispatch';
 
@@ -66,8 +66,55 @@ export default function SettingsDrawer({
           </div>
         </header>
 
+        {/* Your Profile */}
+        <section className="flex flex-col gap-gutter-sm" aria-label="Your profile">
+          <div className="flex items-center gap-2 font-label text-label-sm text-primary uppercase">
+            <User className="w-4 h-4" aria-hidden="true" />
+            <span>Your Profile</span>
+          </div>
+
+          <label className="w-full flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm text-on-surface-variant">
+              Your Full Name
+            </span>
+            <input
+              type="text"
+              value={settings.userName}
+              onChange={(e) => update('userName', e.target.value)}
+              placeholder="Enter your full name"
+              className="w-full min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-surface-container-high border border-outline text-on-surface font-body text-body-md placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+            />
+          </label>
+
+          <label className="w-full flex flex-col gap-gutter-xs">
+            <span className="font-label text-label-sm text-on-surface-variant">
+              Your Phone Number (+91)
+            </span>
+            <div className="relative flex items-center">
+              <Phone
+                className="w-4 h-4 text-on-surface-variant absolute left-4 pointer-events-none"
+                aria-hidden="true"
+              />
+              <input
+                type="tel"
+                inputMode="tel"
+                value={settings.userPhone}
+                onChange={(e) => update('userPhone', e.target.value)}
+                placeholder="+91 98765 43210"
+                className="w-full min-h-[48px] pl-11 pr-gutter-md py-gutter-sm rounded-md bg-surface-container-high border border-outline text-on-surface font-mono text-mono-md placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+              />
+            </div>
+            {settings.userPhone.trim() &&
+              !normalizePhone(settings.userPhone).isValid && (
+                <span className="font-body text-mono-sm text-error">
+                  Enter a valid 10-digit number or include country code (e.g. +91).
+                </span>
+              )}
+          </label>
+        </section>
+
         {/* Emergency Contact Name & Phone */}
-        <section className="flex flex-col gap-gutter-sm" aria-label="Emergency contact">
+        <section className="flex flex-col gap-gutter-sm pt-2 border-t border-outline" aria-label="Emergency contact">
           <label className="w-full flex flex-col gap-gutter-xs">
             <span className="font-label text-label-sm text-on-surface-variant">
               Emergency Contact Name

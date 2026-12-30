@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Info, MapPin, Mic, MicOff, Settings, Sun } from 'lucide-react';
 import ActivityLog from './components/ActivityLog';
 import CountdownOverlay from './components/CountdownOverlay';
+import OnboardingScreen from './components/OnboardingScreen';
 import SettingsDrawer, { thresholdToDb } from './components/SettingsDrawer';
 import SosSentScreen from './components/SosSentScreen';
 import Visualizer from './components/Visualizer';
@@ -30,11 +31,15 @@ import {
   loadSettings,
   saveActivityLog,
   saveSettings,
+  shouldShowOnboarding,
 } from './utils/storage';
 
 export default function App() {
   const [settings, setSettings] = useState<PingSettings>(() =>
     loadSettings()
+  );
+  const [needsOnboarding, setNeedsOnboarding] = useState<boolean>(() =>
+    shouldShowOnboarding(loadSettings())
   );
   const [phase, setPhase] = useState<AppPhase>('idle');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -344,6 +349,37 @@ export default function App() {
     clearActivityLogStorage();
   };
 
+  const handleCompleteOnboarding = (profile: {
+    userName: string;
+    userPhone: string;
+    contactName: string;
+    contactPhone: string;
+  }) => {
+    const next: PingSettings = {
+      ...settings,
+      ...profile,
+      onboardingCompleted: true,
+    };
+    updateSettings(next);
+    setNeedsOnboarding(false);
+    appendLog(
+      `Emergency profile saved (contact: ${profile.contactName})`,
+      'emerald'
+    );
+  };
+
+  if (needsOnboarding) {
+    return (
+      <OnboardingScreen
+        initialUserName={settings.userName}
+        initialUserPhone={settings.userPhone}
+        initialContactName={settings.contactName}
+        initialContactPhone={settings.contactPhone}
+        onComplete={handleCompleteOnboarding}
+      />
+    );
+  }
+
   const requiredSpikes = getRequiredSpikes(settings.pattern);
   const isAmber = phase === 'armed' && audio.spikeCount > 0;
   const listeningSubtext =
@@ -456,6 +492,17 @@ export default function App() {
               </span>
             </span>
           </div>
+
+          {settings.contactName.trim() && (
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="font-mono text-mono-sm text-on-surface-variant hover:text-primary transition-colors duration-state-change"
+            >
+              Alert contact:{' '}
+              <span className="text-on-surface">{settings.contactName.trim()}</span>
+            </button>
+          )}
         </header>
 
         {/* Center Pulsing Ring + Mic + Live Waveform + Clap Dots */}

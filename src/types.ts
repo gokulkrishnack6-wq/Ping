@@ -5,8 +5,11 @@ export type AppPhase = 'idle' | 'armed' | 'countdown' | 'sent';
 export type MicStatus = 'idle' | 'requesting' | 'listening' | 'denied' | 'error';
 
 export interface PingSettings {
+  userName: string;
+  userPhone: string;
   contactName: string;
   contactPhone: string;
+  onboardingCompleted: boolean;
   messageTemplate: string;
   pattern: PatternMode;
   threshold: number; // 0.1 - 0.9
@@ -36,6 +39,8 @@ export type GeoStatus = 'idle' | 'locating' | 'ready' | 'denied' | 'unavailable'
 
 export interface SosPayload {
   message: string;
+  userName: string;
+  userPhone: string;
   lat: number | null;
   lng: number | null;
   accuracy: number | null;

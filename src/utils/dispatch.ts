@@ -42,13 +42,15 @@ export function buildSosPayload(
 ): SosPayload {
   const baseMessage =
     settings.messageTemplate.trim() ||
-    'An emergency has been detected by Ping. The user may need immediate assistance.';
+    'The user may need immediate assistance.';
 
   const timestamp = new Date().toISOString();
   const mapsUrl = location ? location.mapsUrl : null;
 
   return {
     message: baseMessage,
+    userName: settings.userName.trim(),
+    userPhone: settings.userPhone.trim(),
     lat: location ? Number(location.lat.toFixed(6)) : null,
     lng: location ? Number(location.lng.toFixed(6)) : null,
     accuracy: location ? Math.round(location.accuracy) : null,
@@ -64,6 +66,7 @@ export function buildSosPayload(
 }
 
 export function formatAlertText(payload: SosPayload): string {
+  const userLabel = payload.userName || 'A Ping user';
   const contactLabel = payload.contactName || 'Not specified';
   const mapsLine = payload.mapsUrl || 'LOCATION UNAVAILABLE';
   const coordsLine =
@@ -74,10 +77,17 @@ export function formatAlertText(payload: SosPayload): string {
     payload.accuracy !== null ? `±${payload.accuracy}m` : 'Unavailable';
   const timeLine = new Date(payload.timestamp).toLocaleString();
 
-  return [
+  const lines = [
     '🚨 EMERGENCY SOS ALERT 🚨',
     '',
-    'An emergency has been detected by Ping.',
+    `An emergency has been detected by Ping for ${userLabel}.`,
+  ];
+
+  if (payload.userPhone) {
+    lines.push(`User phone: ${payload.userPhone}`);
+  }
+
+  lines.push(
     '',
     payload.message,
     '',
@@ -94,8 +104,10 @@ export function formatAlertText(payload: SosPayload): string {
     '',
     `Time: ${timeLine}`,
     '',
-    'Sent via Ping Emergency Monitor.',
-  ].join('\n');
+    'Sent via Ping Emergency Monitor.'
+  );
+
+  return lines.join('\n');
 }
 
 export function buildWhatsAppUrl(payload: SosPayload): string {
