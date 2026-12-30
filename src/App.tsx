@@ -5,6 +5,7 @@ import BottomNav, { MainTab } from './components/BottomNav';
 import CountdownOverlay from './components/CountdownOverlay';
 import OnboardingScreen from './components/OnboardingScreen';
 import PinLockModal from './components/PinLockModal';
+import SecurityOnboardingModal from './components/SecurityOnboardingModal';
 import SettingsView from './components/SettingsView';
 import SosSentScreen from './components/SosSentScreen';
 import Visualizer from './components/Visualizer';
@@ -65,6 +66,17 @@ export default function App() {
   const [pinModalAction, setPinModalAction] = useState<
     'cancel-sos' | 'disarm' | null
   >(null);
+  const [showSecurityOnboarding, setShowSecurityOnboarding] = useState<boolean>(
+    () => {
+      try {
+        const onboarded =
+          window.localStorage.getItem('ping_security_onboarded') === 'true';
+        return !onboarded && !hasDeviceLockCredential() && !hasAppPin();
+      } catch {
+        return false;
+      }
+    }
+  );
   const [sentPayload, setSentPayload] = useState<SosPayload | null>(null);
   const [dispatchState, setDispatchState] = useState<DispatchState>({
     telegram: { status: 'pending', detail: 'Waiting for SOS trigger' },
@@ -804,6 +816,29 @@ export default function App() {
           }
           onCancel={handleCancelCountdown}
           onUsePinFallback={() => setPinModalAction('cancel-sos')}
+        />
+      )}
+
+      {/* First-Time Security Lock Onboarding Modal */}
+      {showSecurityOnboarding && setupStep === 'done' && !editingProfile && (
+        <SecurityOnboardingModal
+          onComplete={(mode) => {
+            updateSettings({
+              ...settings,
+              cancelLockEnabled: true,
+            });
+            setShowSecurityOnboarding(false);
+            appendLog(
+              mode === 'device'
+                ? 'Device lock screen enabled'
+                : '4-digit Cancel Lock PIN set',
+              'emerald'
+            );
+          }}
+          onSkip={() => {
+            setShowSecurityOnboarding(false);
+            appendLog('Security lock setup skipped', 'neutral');
+          }}
         />
       )}
 
