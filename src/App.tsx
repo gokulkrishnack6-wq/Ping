@@ -27,7 +27,7 @@ import {
   buildWhatsAppUrl,
   createSosEventId,
   dispatchViaBackend,
-  dispatchViaTelegramApi,
+  dispatchViaSosApi,
   sendWebhookAlert,
 } from './utils/dispatch';
 import {
@@ -166,29 +166,29 @@ export default function App() {
     setDispatchState((prev) => ({
       ...prev,
       telegram: { status: 'pending', detail: 'Sending…' },
-      whatsapp: { status: 'pending', detail: 'Sending via WhatsApp Cloud API…' },
+      whatsapp: { status: 'pending', detail: 'Sending…' },
       sms: { status: 'pending', detail: 'Sending via SMS Gateway…' },
       whatsappUrl,
       smsUrl,
       gpsFetching: false,
     }));
 
-    const telegramPromise = dispatchViaTelegramApi(finalPayload);
+    const sosApiPromise = dispatchViaSosApi(finalPayload);
     const backendPromise = dispatchViaBackend(finalPayload);
     const webhookPromise = settings.webhookUrl.trim()
       ? sendWebhookAlert(settings.webhookUrl, finalPayload)
       : Promise.resolve(null);
 
-    const [telegramResult, backendResult, webhookResult] = await Promise.all([
-      telegramPromise,
+    const [sosApiResult, backendResult, webhookResult] = await Promise.all([
+      sosApiPromise,
       backendPromise,
       webhookPromise,
     ]);
     if (cancelledRef.current) return;
 
     setDispatchState({
-      telegram: telegramResult,
-      whatsapp: backendResult.whatsapp,
+      telegram: sosApiResult.telegram,
+      whatsapp: sosApiResult.whatsapp,
       sms: backendResult.sms,
       webhookStatus: webhookResult
         ? webhookResult.ok
@@ -206,12 +206,12 @@ export default function App() {
     });
 
     appendLog(
-      `Telegram auto-dispatch: ${telegramResult.detail}`,
-      telegramResult.status === 'accepted' ? 'emerald' : 'red'
+      `WhatsApp auto-dispatch: ${sosApiResult.whatsapp.detail}`,
+      sosApiResult.whatsapp.status === 'accepted' ? 'emerald' : 'red'
     );
     appendLog(
-      `WhatsApp: ${backendResult.whatsapp.status}`,
-      backendResult.whatsapp.status === 'accepted' ? 'emerald' : 'amber'
+      `Telegram auto-dispatch: ${sosApiResult.telegram.detail}`,
+      sosApiResult.telegram.status === 'accepted' ? 'emerald' : 'red'
     );
     appendLog(
       `SMS: ${backendResult.sms.status}`,

@@ -123,15 +123,21 @@ export function formatAlertText(payload: SosPayload): string {
   return lines.join('\n');
 }
 
+export interface SosApiAutoDispatchResult {
+  whatsapp: ChannelDispatchState;
+  telegram: ChannelDispatchState;
+}
+
 /**
  * Calls the Vercel serverless endpoint (`POST /api/sos`) to automatically
- * dispatch the SOS alert via the Telegram Bot API using server-side credentials.
+ * dispatch BOTH Meta WhatsApp Cloud API (hello_world template by default) and
+ * Telegram Bot API alerts using server-side credentials.
  */
-export async function dispatchViaTelegramApi(
+export async function dispatchViaSosApi(
   payload: SosPayload
-): Promise<ChannelDispatchState> {
+): Promise<SosApiAutoDispatchResult> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 12000);
+  const timer = window.setTimeout(() => controller.abort(), 14000);
 
   try {
     const res = await fetch('/api/sos', {
@@ -153,35 +159,59 @@ export async function dispatchViaTelegramApi(
 
     const data = (await res.json().catch(() => null)) as {
       ok?: boolean;
-      status?: number;
-      message?: string;
       error?: string;
+      whatsapp?: { ok: boolean; status?: number; error?: string };
+      telegram?: { ok: boolean; status?: number; error?: string };
     } | null;
 
-    if (!res.ok || !data?.ok) {
+    if (!data || (!data.whatsapp && !data.telegram)) {
+      const detail =
+        data?.error || `HTTP ${res.status} ${res.statusText}`.trim();
       return {
-        status: 'failed',
-        provider: 'Telegram',
-        detail: data?.error || `HTTP ${res.status} ${res.statusText}`.trim(),
+        whatsapp: { status: 'failed', provider: 'WhatsApp Cloud API', detail },
+        telegram: { status: 'failed', provider: 'Telegram', detail },
       };
     }
 
-    const code = data.status || res.status;
-    return {
-      status: 'accepted',
-      provider: 'Telegram',
-      detail: `Sent · Accepted (HTTP ${code})`,
-    };
+    const whatsapp: ChannelDispatchState = data.whatsapp?.ok
+      ? {
+          status: 'accepted',
+          provider: 'WhatsApp Cloud API',
+          detail: `Sent · Accepted (HTTP ${data.whatsapp.status || 200})`,
+        }
+      : {
+          status: 'failed',
+          provider: 'WhatsApp Cloud API',
+          detail:
+            data.whatsapp?.error ||
+            `WhatsApp failed (HTTP ${data.whatsapp?.status || res.status})`,
+        };
+
+    const telegram: ChannelDispatchState = data.telegram?.ok
+      ? {
+          status: 'accepted',
+          provider: 'Telegram',
+          detail: `Sent · Accepted (HTTP ${data.telegram.status || 200})`,
+        }
+      : {
+          status: 'failed',
+          provider: 'Telegram',
+          detail:
+            data.telegram?.error ||
+            `Telegram failed (HTTP ${data.telegram?.status || res.status})`,
+        };
+
+    return { whatsapp, telegram };
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === 'AbortError';
+    const detail = isTimeout
+      ? 'Auto-dispatch timed out (14s)'
+      : err instanceof Error
+      ? err.message
+      : 'Network error calling /api/sos';
     return {
-      status: 'failed',
-      provider: 'Telegram',
-      detail: isTimeout
-        ? 'Telegram dispatch timed out (12s)'
-        : err instanceof Error
-        ? err.message
-        : 'Network error calling /api/sos',
+      whatsapp: { status: 'failed', provider: 'WhatsApp Cloud API', detail },
+      telegram: { status: 'failed', provider: 'Telegram', detail },
     };
   } finally {
     window.clearTimeout(timer);

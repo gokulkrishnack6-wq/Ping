@@ -173,7 +173,7 @@ export default function SosSentScreen({
             </p>
           </article>
 
-          {/* WhatsApp Dispatch Card */}
+          {/* WhatsApp Auto-Dispatch Card */}
           <article className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
@@ -181,8 +181,8 @@ export default function SosSentScreen({
                   className="w-4 h-4 text-[#0E6F4E] shrink-0"
                   aria-hidden="true"
                 />
-                <span className="text-[14px] font-semibold text-ink">
-                  WhatsApp
+                <span className="text-[14px] font-semibold text-ink truncate">
+                  Auto-Dispatch (WhatsApp)
                 </span>
               </div>
               <span
@@ -192,9 +192,7 @@ export default function SosSentScreen({
               </span>
             </div>
             <p className="text-[11.5px] text-ink-muted leading-snug line-clamp-2">
-              {dispatch.whatsapp.status === 'not_configured'
-                ? 'Backend API not configured — message prepared for manual send.'
-                : dispatch.whatsapp.detail}
+              {dispatch.whatsapp.detail}
             </p>
             {dispatch.whatsappUrl && (
               <a
