@@ -1,4 +1,4 @@
-import { ChevronRight, Zap } from 'lucide-react';
+import { Zap } from 'lucide-react';
 import { GeoStatus, MicStatus, PatternMode, PingSettings } from '../types';
 
 interface SettingsViewProps {
@@ -7,7 +7,6 @@ interface SettingsViewProps {
   geoStatus: GeoStatus;
   onChange: (next: PingSettings) => void;
   onEditProfile: () => void;
-  onOpenActivity: () => void;
   onSimulateTrigger: () => void;
 }
 
@@ -22,13 +21,41 @@ export function thresholdToDb(value: number): string {
   return `${db} dB`;
 }
 
+function Toggle({
+  checked,
+  label,
+  onToggle,
+}: {
+  checked: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={onToggle}
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+        checked ? 'bg-[#0E6F4E]' : 'bg-[#D3DDD7]'
+      }`}
+    >
+      <span
+        className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+          checked ? 'translate-x-5' : 'translate-x-0'
+        }`}
+      />
+    </button>
+  );
+}
+
 export default function SettingsView({
   settings,
   micStatus,
   geoStatus,
   onChange,
   onEditProfile,
-  onOpenActivity,
   onSimulateTrigger,
 }: SettingsViewProps) {
   function update<K extends keyof PingSettings>(
@@ -38,324 +65,253 @@ export default function SettingsView({
     onChange({ ...settings, [key]: value });
   }
 
-  const micLabel =
+  const micBadge =
     micStatus === 'listening'
-      ? 'Granted'
-      : micStatus === 'denied'
-      ? 'Denied'
-      : micStatus === 'error'
-      ? 'Unavailable'
-      : 'Not requested';
+      ? { text: 'Granted', cls: 'bg-tint-soft text-[#0E6F4E]' }
+      : micStatus === 'denied' || micStatus === 'error'
+      ? { text: 'Needed', cls: 'bg-crimson-soft text-[#DC2626]' }
+      : { text: 'Idle', cls: 'bg-[#F1F5F3] text-ink-muted' };
 
-  const geoLabel =
+  const geoBadge =
     geoStatus === 'ready'
-      ? 'Granted'
+      ? { text: 'Granted', cls: 'bg-tint-soft text-[#0E6F4E]' }
       : geoStatus === 'denied'
-      ? 'Denied'
+      ? { text: 'Denied', cls: 'bg-crimson-soft text-[#DC2626]' }
       : geoStatus === 'locating'
-      ? 'Acquiring…'
-      : geoStatus === 'unavailable'
-      ? 'Unavailable'
-      : 'Not requested';
+      ? { text: 'Locating', cls: 'bg-[#FEF3C7] text-[#92400E]' }
+      : { text: 'On arm', cls: 'bg-[#F1F5F3] text-ink-muted' };
 
   return (
-    <main className="flex-1 px-page-margin pt-gutter-lg pb-gutter-lg flex flex-col gap-gutter-lg">
-      <header className="flex items-center justify-between">
-        <h1 className="font-headline text-headline-lg-mobile text-on-surface">
-          Settings &amp; Profile
+    <div className="flex-1 min-h-0 flex flex-col">
+      <header className="shrink-0 h-[56px] bg-surface border-b border-border px-5 flex items-center justify-between">
+        <h1 className="text-[18px] font-bold tracking-tight text-ink">
+          Settings
         </h1>
       </header>
 
-      {/* Section 1: My Profile */}
-      <section className="flex flex-col gap-gutter-xs" aria-label="My Profile">
-        <h2 className="font-label text-label-sm text-on-surface-variant uppercase tracking-wider px-gutter-xs">
-          My Profile
-        </h2>
-        <div className="rounded-xl bg-surface-container border border-outline divide-y divide-outline">
-          <div className="p-gutter-md flex items-center justify-between gap-gutter-md">
-            <div className="flex flex-col min-w-0">
-              <span className="font-title text-title-md text-on-surface truncate">
+      <main className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 flex flex-col gap-3.5">
+        {/* My Profile */}
+        <section className="flex flex-col gap-1.5">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
+            My Profile
+          </h2>
+          <div className="safety-card rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[14px] font-semibold text-ink truncate">
                 {settings.userName.trim() || 'Not set'}
-              </span>
-              <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                {settings.userPhone.trim() || 'Add your phone number'}
-              </span>
+              </div>
+              <div className="text-[12.5px] text-ink-muted tabular-nums">
+                {settings.userPhone.trim() || 'No phone number'}
+              </div>
             </div>
             <button
               type="button"
               onClick={onEditProfile}
-              className="font-label text-label-sm text-primary hover:underline shrink-0"
+              className="text-[13px] font-semibold text-[#0E6F4E] hover:underline shrink-0"
             >
-              Edit profile
+              Edit
             </button>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Section 2: Emergency Contact */}
-      <section
-        className="flex flex-col gap-gutter-xs"
-        aria-label="Emergency Contact"
-      >
-        <h2 className="font-label text-label-sm text-on-surface-variant uppercase tracking-wider px-gutter-xs">
-          Emergency Contact
-        </h2>
-        <div className="rounded-xl bg-surface-container border border-outline divide-y divide-outline">
-          <div className="p-gutter-md flex items-center justify-between gap-gutter-md">
-            <div className="flex flex-col min-w-0">
-              <span className="font-title text-title-md text-on-surface truncate">
+        {/* Emergency Contact */}
+        <section className="flex flex-col gap-1.5">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
+            Emergency Contact
+          </h2>
+          <div className="safety-card rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-[14px] font-semibold text-ink truncate">
                 {settings.contactName.trim() || 'Not set'}
-              </span>
-              <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                {settings.contactPhone.trim() || 'Add contact phone'}
-              </span>
+              </div>
+              <div className="text-[12.5px] text-ink-muted tabular-nums">
+                {settings.contactPhone.trim() || 'No phone number'}
+              </div>
             </div>
             <button
               type="button"
               onClick={onEditProfile}
-              className="font-label text-label-sm text-primary hover:underline shrink-0"
+              className="text-[13px] font-semibold text-[#0E6F4E] hover:underline shrink-0"
             >
-              Edit contact
+              Edit
             </button>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* Section 3: Sound Detection */}
-      <section
-        className="flex flex-col gap-gutter-xs"
-        aria-label="Sound Detection"
-      >
-        <h2 className="font-label text-label-sm text-on-surface-variant uppercase tracking-wider px-gutter-xs">
-          Sound Detection
-        </h2>
-        <div className="rounded-xl bg-surface-container border border-outline divide-y divide-outline">
-          <div className="p-gutter-md flex flex-col gap-gutter-sm">
-            <div className="flex items-center justify-between">
-              <span className="font-body text-body-md text-on-surface">
+        {/* Sound Detection */}
+        <section className="flex flex-col gap-1.5">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
+            Sound Detection
+          </h2>
+          <div className="safety-card rounded-2xl divide-y divide-border">
+            <div className="p-3.5 flex flex-col gap-2">
+              <span className="text-[13px] font-medium text-ink">
                 Trigger pattern
               </span>
-              <span className="font-label text-label-sm text-primary">
-                {PATTERN_OPTIONS.find((o) => o.value === settings.pattern)?.label}
-              </span>
-            </div>
-            <div
-              className="grid grid-cols-3 gap-gutter-sm"
-              role="radiogroup"
-              aria-label="Trigger pattern"
-            >
-              {PATTERN_OPTIONS.map((opt) => {
-                const active = settings.pattern === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => update('pattern', opt.value)}
-                    className={`min-h-[38px] px-2 rounded-full font-label text-label-sm transition-colors duration-state-change ${
-                      active
-                        ? 'bg-primary text-on-primary'
-                        : 'bg-surface-container-high border border-outline text-on-surface-variant hover:text-on-surface'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="p-gutter-md flex flex-col gap-gutter-sm">
-            <div className="flex items-center justify-between">
-              <label
-                htmlFor="settings-sensitivity"
-                className="font-body text-body-md text-on-surface"
+              <div
+                className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-canvas border border-border"
+                role="radiogroup"
+                aria-label="Trigger pattern"
               >
-                Detection sensitivity
+                {PATTERN_OPTIONS.map((opt) => {
+                  const active = settings.pattern === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => update('pattern', opt.value)}
+                      className={`h-9 rounded-lg text-[12px] font-semibold transition-colors ${
+                        active
+                          ? 'bg-[#0E6F4E] text-white'
+                          : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="p-3.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between text-[13px]">
+                <label htmlFor="settings-sensitivity" className="font-medium text-ink">
+                  Sensitivity
+                </label>
+                <span className="text-[12px] font-semibold text-[#0E6F4E] tabular-nums">
+                  {settings.threshold.toFixed(2)} ({thresholdToDb(settings.threshold)})
+                </span>
+              </div>
+              <input
+                id="settings-sensitivity"
+                type="range"
+                min="0.1"
+                max="0.9"
+                step="0.01"
+                value={settings.threshold}
+                onChange={(e) =>
+                  update('threshold', parseFloat(e.target.value))
+                }
+                className="w-full ping-slider cursor-pointer"
+              />
+            </div>
+
+            <div className="px-3.5 py-3 flex items-center justify-between">
+              <span className="text-[13px] font-medium text-ink">
+                Countdown duration
+              </span>
+              <div className="inline-flex p-0.5 rounded-lg bg-canvas border border-border">
+                {([5, 10] as const).map((sec) => {
+                  const active = settings.countdownSeconds === sec;
+                  return (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => update('countdownSeconds', sec)}
+                      className={`min-w-[44px] h-8 px-2.5 rounded-md text-[12px] font-semibold tabular-nums transition-colors ${
+                        active ? 'bg-[#0E6F4E] text-white' : 'text-ink-muted'
+                      }`}
+                    >
+                      {sec}s
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Alerts */}
+        <section className="flex flex-col gap-1.5">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
+            Alerts
+          </h2>
+          <div className="safety-card rounded-2xl divide-y divide-border">
+            <div className="px-3.5 py-3 flex items-center justify-between">
+              <span className="text-[13.5px] font-medium text-ink">
+                Audible Alarm
+              </span>
+              <Toggle
+                checked={settings.alarmSoundEnabled}
+                label="Audible Alarm"
+                onToggle={() =>
+                  update('alarmSoundEnabled', !settings.alarmSoundEnabled)
+                }
+              />
+            </div>
+
+            <div className="px-3.5 py-3 flex items-center justify-between">
+              <span className="text-[13.5px] font-medium text-ink">
+                Vibration
+              </span>
+              <Toggle
+                checked={settings.vibrationEnabled}
+                label="Vibration"
+                onToggle={() =>
+                  update('vibrationEnabled', !settings.vibrationEnabled)
+                }
+              />
+            </div>
+
+            <div className="p-3.5 flex flex-col gap-1.5">
+              <label
+                htmlFor="webhook-input"
+                className="text-[13px] font-medium text-ink"
+              >
+                Webhook URL (optional)
               </label>
-              <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                {settings.threshold.toFixed(2)} ({thresholdToDb(settings.threshold)})
+              <input
+                id="webhook-input"
+                type="url"
+                value={settings.webhookUrl}
+                onChange={(e) => update('webhookUrl', e.target.value)}
+                placeholder="https://discord.com/api/webhooks/..."
+                className="w-full h-10 px-3 rounded-xl bg-canvas border border-border text-[12.5px] text-ink placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* Permissions & Test Trigger */}
+        <section className="flex flex-col gap-1.5 pb-2">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
+            Permissions
+          </h2>
+          <div className="safety-card rounded-2xl divide-y divide-border">
+            <div className="px-3.5 py-3 flex items-center justify-between">
+              <span className="text-[13.5px] font-medium text-ink">
+                Microphone
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${micBadge.cls}`}
+              >
+                {micBadge.text}
               </span>
             </div>
-            <input
-              id="settings-sensitivity"
-              type="range"
-              min="0.1"
-              max="0.9"
-              step="0.01"
-              value={settings.threshold}
-              onChange={(e) => update('threshold', parseFloat(e.target.value))}
-              className="w-full ping-slider cursor-pointer"
-            />
-          </div>
-
-          <div className="p-gutter-md flex items-center justify-between gap-gutter-sm">
-            <span className="font-body text-body-md text-on-surface">
-              Countdown duration
-            </span>
-            <div
-              className="inline-flex p-1 rounded-full bg-surface-container-high border border-outline"
-              role="radiogroup"
-              aria-label="Countdown duration"
-            >
-              {([5, 10] as const).map((sec) => {
-                const active = settings.countdownSeconds === sec;
-                return (
-                  <button
-                    key={sec}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => update('countdownSeconds', sec)}
-                    className={`min-w-[48px] min-h-[32px] px-3 rounded-full font-mono text-mono-sm tabular-nums transition-colors duration-state-change ${
-                      active
-                        ? 'bg-primary text-on-primary'
-                        : 'text-on-surface-variant hover:text-on-surface'
-                    }`}
-                  >
-                    {sec}s
-                  </button>
-                );
-              })}
+            <div className="px-3.5 py-3 flex items-center justify-between">
+              <span className="text-[13.5px] font-medium text-ink">
+                Location
+              </span>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${geoBadge.cls}`}
+              >
+                {geoBadge.text}
+              </span>
             </div>
           </div>
-        </div>
-      </section>
 
-      {/* Section 4: Alerts */}
-      <section className="flex flex-col gap-gutter-xs" aria-label="Alerts">
-        <h2 className="font-label text-label-sm text-on-surface-variant uppercase tracking-wider px-gutter-xs">
-          Alerts
-        </h2>
-        <div className="rounded-xl bg-surface-container border border-outline divide-y divide-outline">
-          <div className="p-gutter-md flex items-center justify-between">
-            <span className="font-body text-body-md text-on-surface">Alarm</span>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={settings.alarmSoundEnabled}
-              aria-label="Alarm"
-              onClick={() =>
-                update('alarmSoundEnabled', !settings.alarmSoundEnabled)
-              }
-              className={`relative inline-flex h-7 w-12 items-center rounded-full p-0.5 transition-colors duration-state-change ${
-                settings.alarmSoundEnabled ? 'bg-primary' : 'bg-outline'
-              }`}
-            >
-              <span
-                className={`inline-block h-6 w-6 rounded-full transition-transform duration-state-change ${
-                  settings.alarmSoundEnabled
-                    ? 'translate-x-5 bg-on-primary'
-                    : 'translate-x-0 bg-on-surface'
-                }`}
-              />
-            </button>
-          </div>
-
-          <div className="p-gutter-md flex flex-col gap-gutter-xs">
-            <label
-              htmlFor="webhook-input"
-              className="font-body text-body-md text-on-surface"
-            >
-              Webhook URL (optional)
-            </label>
-            <input
-              id="webhook-input"
-              type="url"
-              value={settings.webhookUrl}
-              onChange={(e) => update('webhookUrl', e.target.value)}
-              placeholder="https://discord.com/api/webhooks/..."
-              className="w-full min-h-[44px] px-3 rounded-md bg-surface-container-high border border-outline text-on-surface font-mono text-mono-sm placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* Section 5: Privacy and Permissions */}
-      <section
-        className="flex flex-col gap-gutter-xs"
-        aria-label="Privacy and Permissions"
-      >
-        <h2 className="font-label text-label-sm text-on-surface-variant uppercase tracking-wider px-gutter-xs">
-          Privacy and Permissions
-        </h2>
-        <div className="rounded-xl bg-surface-container border border-outline divide-y divide-outline">
-          <div className="p-gutter-md flex items-center justify-between">
-            <span className="font-body text-body-md text-on-surface">
-              Microphone permission
-            </span>
-            <span
-              className={`font-label text-label-sm ${
-                micStatus === 'listening'
-                  ? 'text-primary'
-                  : micStatus === 'denied' || micStatus === 'error'
-                  ? 'text-error'
-                  : 'text-on-surface-variant'
-              }`}
-            >
-              {micLabel}
-            </span>
-          </div>
-          <div className="p-gutter-md flex items-center justify-between">
-            <span className="font-body text-body-md text-on-surface">
-              Location permission
-            </span>
-            <span
-              className={`font-label text-label-sm ${
-                geoStatus === 'ready'
-                  ? 'text-primary'
-                  : geoStatus === 'denied'
-                  ? 'text-error'
-                  : 'text-on-surface-variant'
-              }`}
-            >
-              {geoLabel}
-            </span>
-          </div>
-          <div className="p-gutter-md flex items-center justify-between">
-            <span className="font-body text-body-md text-on-surface">
-              Privacy information
-            </span>
-            <span className="font-label text-label-sm text-on-surface-variant">
-              On-device audio
-            </span>
-          </div>
-        </div>
-      </section>
-
-      {/* Section 6: Activity History */}
-      <section
-        className="flex flex-col gap-gutter-xs"
-        aria-label="Activity History"
-      >
-        <h2 className="font-label text-label-sm text-on-surface-variant uppercase tracking-wider px-gutter-xs">
-          Activity History
-        </h2>
-        <button
-          type="button"
-          onClick={onOpenActivity}
-          className="w-full rounded-xl bg-surface-container border border-outline p-gutter-md flex items-center justify-between hover:bg-surface-container-high transition-colors duration-state-change"
-        >
-          <span className="font-body text-body-md text-on-surface">
-            View recent events
-          </span>
-          <ChevronRight
-            className="w-5 h-5 text-on-surface-variant"
-            aria-hidden="true"
-          />
-        </button>
-      </section>
-
-      {/* Demo Test Trigger */}
-      <button
-        type="button"
-        onClick={onSimulateTrigger}
-        className="w-full min-h-[50px] px-gutter-md rounded-md bg-secondary-container border border-secondary text-on-secondary-container font-label text-label-sm inline-flex items-center justify-center gap-gutter-sm hover:opacity-90 active:scale-[0.98]"
-      >
-        <Zap className="w-4 h-4 text-secondary" aria-hidden="true" />
-        <span>Test Trigger (Noisy Room Demo)</span>
-      </button>
-    </main>
+          <button
+            type="button"
+            onClick={onSimulateTrigger}
+            className="mt-2 w-full h-11 rounded-xl bg-surface hover:bg-tint-soft border border-border text-ink text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <Zap className="w-4 h-4 text-[#D97706]" aria-hidden="true" />
+            <span>Test SOS Trigger</span>
+          </button>
+        </section>
+      </main>
+    </div>
   );
 }

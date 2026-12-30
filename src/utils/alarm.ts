@@ -62,19 +62,23 @@ function playSingleBeep(): void {
   }
 }
 
-export function startAlarm(soundEnabled: boolean): void {
+export function startAlarm(soundEnabled: boolean, vibrationEnabled = true): void {
   stopAlarm();
 
   if (soundEnabled) {
     playSingleBeep();
   }
-  triggerHaptic([200, 100, 200]);
+  if (vibrationEnabled) {
+    triggerHaptic([200, 100, 200]);
+  }
 
   alarmIntervalId = window.setInterval(() => {
     if (soundEnabled) {
       playSingleBeep();
     }
-    triggerHaptic([200, 100, 200]);
+    if (vibrationEnabled) {
+      triggerHaptic([200, 100, 200]);
+    }
   }, 650);
 }
 

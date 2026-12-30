@@ -6,80 +6,78 @@ interface WelcomeScreenProps {
 
 export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
   return (
-    <div className="min-h-screen w-full bg-surface text-on-surface flex flex-col">
-      <main className="min-h-screen w-full max-w-md mx-auto px-page-margin py-gutter-xl flex flex-col justify-between gap-gutter-xl">
-        {/* Top Brand Header */}
-        <header className="flex items-center gap-gutter-sm pt-gutter-sm">
-          <div
-            className="w-10 h-10 rounded-md bg-primary-container border border-primary flex items-center justify-center text-primary"
+    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full bg-backdrop flex items-center justify-center">
+      <main className="h-full w-full max-w-[420px] mx-auto bg-canvas sm:shadow-frame sm:border-x sm:border-border px-5 py-6 flex flex-col justify-between">
+        {/* Top Brand Mark */}
+        <header className="flex items-center gap-2.5 shrink-0">
+          <span
+            className="w-9 h-9 rounded-full bg-[#0E6F4E] text-white flex items-center justify-center"
             aria-hidden="true"
           >
-            <AudioWaveform className="w-6 h-6" />
-          </div>
-          <span className="font-headline text-headline-sm text-on-surface tracking-tight">
+            <AudioWaveform className="w-5 h-5" />
+          </span>
+          <span className="text-[19px] font-extrabold tracking-tight text-ink">
             PING
           </span>
         </header>
 
         {/* Center Hero */}
-        <section
-          className="flex flex-col gap-gutter-lg my-auto"
-          aria-label="Introduction"
-        >
-          <div className="w-20 h-20 rounded-xl bg-surface-container border border-outline flex items-center justify-center text-primary">
-            <Shield className="w-10 h-10" aria-hidden="true" />
+        <section className="flex flex-col gap-5 my-auto py-4" aria-label="Introduction">
+          <div className="w-14 h-14 rounded-2xl bg-tint-soft border border-[#D4EADF] flex items-center justify-center text-[#0E6F4E]">
+            <Shield className="w-7 h-7" aria-hidden="true" />
           </div>
 
-          <div className="flex flex-col gap-gutter-md">
-            <h1 className="font-display text-display-lg-mobile text-on-surface text-balance">
+          <div className="flex flex-col gap-2">
+            <h1 className="text-[30px] leading-[1.12] font-extrabold tracking-tight text-ink">
               Your safety, one sound away.
             </h1>
-            <p className="font-body text-body-md text-on-surface-variant text-pretty max-w-prose">
-              PING listens quietly for three sharp claps when you cannot reach
-              your phone, then sends your live GPS location to your trusted
-              emergency contact via WhatsApp and SMS.
+            <p className="text-[14.5px] leading-relaxed text-ink-muted">
+              Hands-free 3-clap detection that triggers a cancel countdown and
+              prepares your live GPS alert for a trusted contact.
             </p>
           </div>
 
-          {/* Concise 3-step summary */}
-          <div className="flex flex-col gap-gutter-sm pt-gutter-sm">
-            <div className="flex items-center gap-gutter-md p-gutter-md rounded-md bg-surface-container border border-outline">
-              <Mic className="w-5 h-5 text-primary shrink-0" aria-hidden="true" />
-              <span className="font-body text-body-md text-on-surface">
-                Hands-free acoustic detection on your device
+          {/* 3 Compact Single-Line Benefit Rows */}
+          <div className="flex flex-col gap-2.5 pt-1">
+            <div className="safety-card rounded-xl px-3.5 py-3 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-lg bg-tint-soft text-[#0E6F4E] flex items-center justify-center shrink-0">
+                <Mic className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <span className="text-[14px] font-medium text-ink">
+                Hands-free detection
               </span>
             </div>
-            <div className="flex items-center gap-gutter-md p-gutter-md rounded-md bg-surface-container border border-outline">
-              <Timer
-                className="w-5 h-5 text-secondary shrink-0"
-                aria-hidden="true"
-              />
-              <span className="font-body text-body-md text-on-surface">
-                5-second countdown to cancel false alarms
+
+            <div className="safety-card rounded-xl px-3.5 py-3 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-lg bg-[#FEF3C7] text-[#D97706] flex items-center justify-center shrink-0">
+                <Timer className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <span className="text-[14px] font-medium text-ink">
+                5s cancel countdown
               </span>
             </div>
-            <div className="flex items-center gap-gutter-md p-gutter-md rounded-md bg-surface-container border border-outline">
-              <MapPin
-                className="w-5 h-5 text-primary shrink-0"
-                aria-hidden="true"
-              />
-              <span className="font-body text-body-md text-on-surface">
-                Automatic GPS dispatch via WhatsApp &amp; SMS
+
+            <div className="safety-card rounded-xl px-3.5 py-3 flex items-center gap-3">
+              <span className="w-8 h-8 rounded-lg bg-tint-soft text-[#0E6F4E] flex items-center justify-center shrink-0">
+                <MapPin className="w-4 h-4" aria-hidden="true" />
+              </span>
+              <span className="text-[14px] font-medium text-ink">
+                WhatsApp &amp; SMS GPS alert
               </span>
             </div>
           </div>
         </section>
 
-        {/* Primary CTA */}
-        <footer className="w-full flex flex-col gap-gutter-sm pb-gutter-sm">
+        {/* Bottom CTA */}
+        <footer className="flex flex-col gap-2 shrink-0 pt-2">
           <button
             type="button"
             onClick={onGetStarted}
-            className="w-full inline-flex items-center justify-center min-h-[56px] px-gutter-lg py-gutter-md rounded-md bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="w-full h-13 min-h-[52px] rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] active:scale-[0.99] transition-all text-white text-[15px] font-semibold"
           >
             Get Started
           </button>
-          <p className="font-label text-label-sm text-on-surface-variant text-center">
+          <p className="text-[12px] text-ink-muted text-center">
             Takes less than 30 seconds to set up
           </p>
         </footer>

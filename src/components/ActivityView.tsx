@@ -6,7 +6,6 @@ import {
   Mic,
   MicOff,
   Timer,
-  Trash2,
   XCircle,
 } from 'lucide-react';
 import { ActivityLogEntry } from '../types';
@@ -16,87 +15,78 @@ interface ActivityViewProps {
   onClear: () => void;
 }
 
-function getEventStyle(entry: ActivityLogEntry) {
+function getEventMeta(entry: ActivityLogEntry) {
   const lower = entry.message.toLowerCase();
 
   if (lower.includes('whatsapp')) {
     return {
       Icon: MessageCircle,
       badge: lower.includes('accepted') ? 'Accepted' : 'Result',
-      boxCls:
-        entry.tone === 'emerald'
-          ? 'bg-primary-container text-primary'
-          : 'bg-secondary-container text-secondary',
+      boxCls: 'bg-tint-soft text-[#0E6F4E]',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-primary-container text-on-primary-container'
-          : 'bg-secondary-container text-on-secondary-container',
+          ? 'bg-tint-soft text-[#0E6F4E]'
+          : 'bg-[#FEF3C7] text-[#92400E]',
     };
   }
   if (lower.includes('sms')) {
     return {
       Icon: MessageSquare,
       badge: lower.includes('accepted') ? 'Accepted' : 'Result',
-      boxCls:
-        entry.tone === 'emerald'
-          ? 'bg-primary-container text-primary'
-          : 'bg-secondary-container text-secondary',
+      boxCls: 'bg-tint-soft text-[#0E6F4E]',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-primary-container text-on-primary-container'
-          : 'bg-secondary-container text-on-secondary-container',
+          ? 'bg-tint-soft text-[#0E6F4E]'
+          : 'bg-[#FEF3C7] text-[#92400E]',
     };
   }
   if (lower.includes('gps') || lower.includes('location')) {
     return {
       Icon: LocateFixed,
       badge: lower.includes('retrieved') ? 'Locked' : 'GPS',
-      boxCls:
-        entry.tone === 'emerald'
-          ? 'bg-primary-container text-primary'
-          : 'bg-secondary-container text-secondary',
+      boxCls: 'bg-tint-soft text-[#0E6F4E]',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-primary-container text-on-primary-container'
-          : 'bg-secondary-container text-on-secondary-container',
+          ? 'bg-tint-soft text-[#0E6F4E]'
+          : 'bg-[#FEF3C7] text-[#92400E]',
     };
   }
   if (lower.includes('cancelled') || lower.includes('canceled')) {
     return {
       Icon: XCircle,
       badge: 'Safe',
-      boxCls: 'bg-surface-container-high text-on-surface-variant',
-      pillCls: 'bg-surface-container-high text-on-surface-variant',
+      boxCls: 'bg-[#F1F5F3] text-ink-muted',
+      pillCls: 'bg-[#F1F5F3] text-ink-muted',
     };
   }
   if (lower.includes('countdown') || lower.includes('sos dispatch')) {
     return {
       Icon: Timer,
-      badge: 'Triggered',
-      boxCls: 'bg-error-container text-error',
-      pillCls: 'bg-error-container text-on-error-container',
+      badge: 'SOS',
+      boxCls: 'bg-crimson-soft text-[#DC2626]',
+      pillCls: 'bg-crimson-soft text-[#DC2626]',
     };
   }
   if (lower.includes('spike') || lower.includes('pattern')) {
     return {
       Icon: AudioWaveform,
       badge: lower.includes('pattern') ? 'Matched' : 'Spike',
-      boxCls: 'bg-secondary-container text-secondary',
-      pillCls: 'bg-secondary-container text-on-secondary-container',
+      boxCls: 'bg-[#FEF3C7] text-[#D97706]',
+      pillCls: 'bg-[#FEF3C7] text-[#92400E]',
     };
   }
-  if (lower.includes('disarmed') || lower.includes('denied')) {
+  if (lower.includes('deactivated') || lower.includes('denied')) {
     return {
       Icon: MicOff,
       badge: lower.includes('denied') ? 'Denied' : 'Off',
       boxCls:
         entry.tone === 'red'
-          ? 'bg-error-container text-error'
-          : 'bg-surface-container-high text-on-surface-variant',
+          ? 'bg-crimson-soft text-[#DC2626]'
+          : 'bg-[#F1F5F3] text-ink-muted',
       pillCls:
         entry.tone === 'red'
-          ? 'bg-error-container text-on-error-container'
-          : 'bg-surface-container-high text-on-surface-variant',
+          ? 'bg-crimson-soft text-[#DC2626]'
+          : 'bg-[#F1F5F3] text-ink-muted',
     };
   }
   return {
@@ -104,28 +94,22 @@ function getEventStyle(entry: ActivityLogEntry) {
     badge: entry.tone === 'emerald' ? 'Active' : 'Info',
     boxCls:
       entry.tone === 'emerald'
-        ? 'bg-primary-container text-primary'
-        : 'bg-surface-container-high text-on-surface-variant',
+        ? 'bg-tint-soft text-[#0E6F4E]'
+        : 'bg-[#F1F5F3] text-ink-muted',
     pillCls:
       entry.tone === 'emerald'
-        ? 'bg-primary-container text-on-primary-container'
-        : 'bg-surface-container-high text-on-surface-variant',
+        ? 'bg-tint-soft text-[#0E6F4E]'
+        : 'bg-[#F1F5F3] text-ink-muted',
   };
 }
 
 export default function ActivityView({ entries, onClear }: ActivityViewProps) {
   return (
-    <main className="flex-1 px-page-margin pt-gutter-lg pb-gutter-lg flex flex-col gap-gutter-lg">
-      <header className="flex items-start justify-between gap-gutter-sm">
-        <div className="flex flex-col gap-gutter-xs">
-          <h1 className="font-headline text-headline-lg-mobile text-on-surface">
-            Activity Log
-          </h1>
-          <p className="font-body text-body-md text-on-surface-variant">
-            Chronological safety and dispatch events
-          </p>
-        </div>
-
+    <div className="flex-1 min-h-0 flex flex-col">
+      <header className="shrink-0 h-[56px] bg-surface border-b border-border px-5 flex items-center justify-between">
+        <h1 className="text-[18px] font-bold tracking-tight text-ink">
+          Activity Log
+        </h1>
         {entries.length > 0 && (
           <button
             type="button"
@@ -134,61 +118,56 @@ export default function ActivityView({ entries, onClear }: ActivityViewProps) {
                 onClear();
               }
             }}
-            aria-label="Clear activity log"
-            className="inline-flex items-center justify-center w-10 h-10 rounded-md bg-surface-container border border-outline text-on-surface-variant hover:text-error hover:bg-surface-container-high transition-colors"
+            className="text-[13px] font-semibold text-[#DC2626] hover:underline"
           >
-            <Trash2 className="w-4 h-4" aria-hidden="true" />
+            Clear
           </button>
         )}
       </header>
 
-      {entries.length === 0 ? (
-        <div className="rounded-xl bg-surface-container border border-outline p-gutter-xl text-center flex flex-col items-center gap-gutter-sm">
-          <p className="font-title text-title-md text-on-surface">
-            No events yet
-          </p>
-          <p className="font-body text-body-md text-on-surface-variant">
-            Arm PING on the Home tab to start logging detections, GPS locks, and
-            dispatch results.
-          </p>
-        </div>
-      ) : (
-        <ol
-          className="flex flex-col gap-gutter-sm"
-          aria-label="Safety event timeline"
-        >
-          {entries.map((entry) => {
-            const { Icon, badge, boxCls, pillCls } = getEventStyle(entry);
-            return (
-              <li
-                key={entry.id}
-                className="rounded-xl bg-surface-container border border-outline p-gutter-md flex items-start justify-between gap-gutter-md"
-              >
-                <div className="flex items-start gap-gutter-md min-w-0">
-                  <span
-                    className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${boxCls}`}
-                  >
-                    <Icon className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                  <div className="flex flex-col gap-gutter-xs min-w-0">
-                    <span className="font-title text-body-md font-semibold text-on-surface break-words">
-                      {entry.message}
-                    </span>
-                    <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                      {entry.timestamp}
-                    </span>
-                  </div>
-                </div>
-                <span
-                  className={`px-gutter-sm py-gutter-xs rounded-full font-label text-label-sm shrink-0 ${pillCls}`}
+      <main className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5">
+        {entries.length === 0 ? (
+          <div className="safety-card rounded-2xl p-6 text-center mt-4">
+            <p className="text-[15px] font-semibold text-ink">No events yet</p>
+            <p className="text-[13px] text-ink-muted mt-1">
+              Start monitoring on Home to record detections and alerts.
+            </p>
+          </div>
+        ) : (
+          <ol className="flex flex-col gap-2" aria-label="Safety event timeline">
+            {entries.map((entry) => {
+              const { Icon, badge, boxCls, pillCls } = getEventMeta(entry);
+              return (
+                <li
+                  key={entry.id}
+                  className="safety-card rounded-xl px-3.5 py-3 flex items-center justify-between gap-3"
                 >
-                  {badge}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-      )}
-    </main>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${boxCls}`}
+                    >
+                      <Icon className="w-4 h-4" aria-hidden="true" />
+                    </span>
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-[13px] font-semibold text-ink truncate">
+                        {entry.message}
+                      </span>
+                      <span className="text-[11.5px] text-ink-muted tabular-nums">
+                        {entry.timestamp}
+                      </span>
+                    </div>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${pillCls}`}
+                  >
+                    {badge}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </main>
+    </div>
   );
 }

@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS: PingSettings = {
   countdownSeconds: 5,
   webhookUrl: '',
   alarmSoundEnabled: true,
+  vibrationEnabled: true,
 };
 
 /**
@@ -67,6 +68,10 @@ export function loadSettings(): PingSettings {
       alarmSoundEnabled:
         typeof parsed.alarmSoundEnabled === 'boolean'
           ? parsed.alarmSoundEnabled
+          : true,
+      vibrationEnabled:
+        typeof parsed.vibrationEnabled === 'boolean'
+          ? parsed.vibrationEnabled
           : true,
     };
     if (hasValidEmergencyContact(merged)) {

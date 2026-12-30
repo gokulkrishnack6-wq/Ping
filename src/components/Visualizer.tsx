@@ -9,7 +9,7 @@ interface VisualizerProps {
   isListening: boolean;
 }
 
-const DISPLAY_BARS = 22;
+const DISPLAY_BARS = 30;
 
 export default function Visualizer({
   waveformRef,
@@ -32,7 +32,7 @@ export default function Visualizer({
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const width = Math.max(120, Math.floor(rect.width));
-      const height = Math.max(48, Math.floor(rect.height));
+      const height = Math.max(40, Math.floor(rect.height));
 
       if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
         canvas.width = width * dpr;
@@ -44,8 +44,8 @@ export default function Visualizer({
 
       const bars = waveformRef.current;
       const srcLen = bars.length;
-      const gap = Math.max(4, Math.floor((width * 0.25) / DISPLAY_BARS));
-      const barWidth = Math.max(4, (width - gap * (DISPLAY_BARS - 1)) / DISPLAY_BARS);
+      const gap = 3;
+      const barWidth = Math.max(3, (width - gap * (DISPLAY_BARS - 1)) / DISPLAY_BARS);
       const midY = height / 2;
       const maxHalfHeight = (height - 6) / 2;
 
@@ -59,40 +59,40 @@ export default function Visualizer({
 
         const value = isListening
           ? Math.min(1, peak)
-          : 0.14 + 0.08 * Math.sin(i * 0.8);
-        const barH = Math.max(6, value * maxHalfHeight * 2);
+          : 0.14 + 0.08 * Math.sin(i * 0.65);
+        const barH = Math.max(5, value * maxHalfHeight * 2);
         const x = i * (barWidth + gap);
         const y = midY - barH / 2;
         const crosses = isListening && value >= threshold;
 
         if (phase === 'countdown' || phase === 'sent') {
-          ctx.fillStyle = crosses ? '#EF4444' : 'rgba(239, 68, 68, 0.4)';
+          ctx.fillStyle = crosses ? '#DC2626' : 'rgba(220, 38, 38, 0.35)';
         } else if (!isListening) {
-          ctx.fillStyle = 'rgba(154, 166, 160, 0.22)';
+          ctx.fillStyle = '#DCE5E0';
         } else if (crosses) {
-          ctx.fillStyle = '#F59E0B';
+          ctx.fillStyle = '#D97706';
         } else if (spikeCount > 0) {
-          ctx.fillStyle = `rgba(16, 185, 129, ${(0.45 + value * 0.45).toFixed(2)})`;
+          ctx.fillStyle = '#10B981';
         } else {
-          ctx.fillStyle = `rgba(16, 185, 129, ${(0.38 + value * 0.6).toFixed(2)})`;
+          ctx.fillStyle = '#10B981';
         }
 
         ctx.beginPath();
-        ctx.roundRect(x, y, barWidth, barH, Math.min(barWidth / 2, 999));
+        ctx.roundRect(x, y, barWidth, barH, 999);
         ctx.fill();
       }
 
-      // Dashed threshold line
+      // Subtle dashed threshold line
       const thresholdY = Math.max(
         4,
         Math.min(height - 4, midY - threshold * maxHalfHeight)
       );
       ctx.save();
-      ctx.setLineDash([5, 4]);
+      ctx.setLineDash([4, 4]);
       ctx.strokeStyle = isListening
-        ? 'rgba(245, 158, 11, 0.72)'
-        : 'rgba(154, 166, 160, 0.35)';
-      ctx.lineWidth = 1.5;
+        ? 'rgba(217, 119, 6, 0.55)'
+        : 'rgba(107, 122, 115, 0.25)';
+      ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.moveTo(0, thresholdY);
       ctx.lineTo(width, thresholdY);
@@ -107,7 +107,7 @@ export default function Visualizer({
   }, [isListening, phase, spikeCount, threshold, waveformRef]);
 
   return (
-    <div className="h-14 w-full px-1">
+    <div className="h-11 sm:h-12 w-full">
       <canvas ref={canvasRef} className="w-full h-full block" />
     </div>
   );

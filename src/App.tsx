@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AudioWaveform, Mic, MicOff, User } from 'lucide-react';
+import { AudioWaveform, Mic, MicOff, Square, User } from 'lucide-react';
 import ActivityView from './components/ActivityView';
 import BottomNav, { MainTab } from './components/BottomNav';
 import CountdownOverlay from './components/CountdownOverlay';
@@ -199,19 +199,17 @@ export default function App() {
     });
 
     appendLog(
-      `WhatsApp: ${backendResult.whatsapp.status} — ${backendResult.whatsapp.detail}`,
+      `WhatsApp: ${backendResult.whatsapp.status}`,
       backendResult.whatsapp.status === 'accepted' ? 'emerald' : 'amber'
     );
     appendLog(
-      `SMS: ${backendResult.sms.status} — ${backendResult.sms.detail}`,
+      `SMS: ${backendResult.sms.status}`,
       backendResult.sms.status === 'accepted' ? 'emerald' : 'amber'
     );
 
     if (webhookResult) {
       appendLog(
-        webhookResult.ok
-          ? `Webhook accepted (${webhookResult.detail})`
-          : `Webhook failed (${webhookResult.detail})`,
+        webhookResult.ok ? 'Webhook accepted' : 'Webhook failed',
         webhookResult.ok ? 'emerald' : 'red'
       );
     }
@@ -257,7 +255,7 @@ export default function App() {
       } else if (status === 'denied') {
         appendLog(detail || 'Microphone permission denied', 'red');
       } else if (status === 'error') {
-        appendLog(detail || 'Microphone initialization error', 'red');
+        appendLog(detail || 'Microphone error', 'red');
       }
     },
     [appendLog]
@@ -266,19 +264,16 @@ export default function App() {
   const audio = useAudioDetector({
     threshold: settings.threshold,
     pattern: settings.pattern,
-    onSpike: (count, required, peak) => {
-      appendLog(
-        `Sound spike ${count}/${required} detected (peak ${peak.toFixed(2)})`,
-        'amber'
-      );
+    onSpike: (count, required) => {
+      appendLog(`Sound spike ${count}/${required} detected`, 'amber');
     },
     onPatternTriggered: (matchedPattern) => {
       const label =
         matchedPattern === '2-claps'
-          ? '2-clap pattern detected — countdown started'
+          ? '2-clap pattern matched'
           : matchedPattern === 'cough-test'
-          ? 'Sustained spike detected (exp.) — countdown started'
-          : '3 sharp claps detected — countdown started';
+          ? 'Sustained spike matched'
+          : '3 sharp claps detected';
       startCountdown(label);
     },
     onPermissionChange: handleMicPermission,
@@ -286,11 +281,11 @@ export default function App() {
 
   useEffect(() => {
     if (phase === 'countdown') {
-      startAlarm(settings.alarmSoundEnabled);
+      startAlarm(settings.alarmSoundEnabled, settings.vibrationEnabled);
       return () => stopAlarm();
     }
     stopAlarm();
-  }, [phase, settings.alarmSoundEnabled]);
+  }, [phase, settings.alarmSoundEnabled, settings.vibrationEnabled]);
 
   useEffect(() => {
     return () => {
@@ -315,7 +310,7 @@ export default function App() {
       geo.requestOnce();
       setPhase('armed');
       appendLog(
-        wl ? 'Monitoring activated (Wake Lock active)' : 'Monitoring activated',
+        wl ? 'Monitoring activated (awake)' : 'Monitoring activated',
         'emerald'
       );
     }
@@ -329,7 +324,7 @@ export default function App() {
     audio.setPaused(false);
     audio.resetSpikes();
     setPhase(audio.isListening ? 'armed' : 'idle');
-    appendLog('SOS cancelled during countdown', 'neutral');
+    appendLog('SOS cancelled', 'neutral');
   };
 
   const handleResetToArmed = () => {
@@ -343,17 +338,17 @@ export default function App() {
     if (audio.isListening) {
       audio.setPaused(false);
       setPhase('armed');
-      appendLog('Returned to listening dashboard', 'emerald');
+      appendLog('Returned to listening', 'emerald');
     } else {
       setPhase('idle');
-      appendLog('Emergency reset — tap Activate Monitoring', 'neutral');
+      appendLog('Emergency reset', 'neutral');
     }
     setActiveTab('home');
   };
 
   const handleSimulateTrigger = () => {
     audio.setPaused(true);
-    startCountdown('Simulated trigger (test mode) — countdown started');
+    startCountdown('Test SOS trigger');
   };
 
   const handleClearLog = () => {
@@ -375,18 +370,15 @@ export default function App() {
     updateSettings(next);
     setSetupStep('done');
     setEditingProfile(false);
-    appendLog(
-      `Profile saved (emergency contact: ${profile.contactName})`,
-      'emerald'
-    );
+    appendLog(`Profile saved (${profile.contactName})`, 'emerald');
   };
 
-  // --- Screen 1a: Welcome ---
+  // Screen 1a: Welcome
   if (setupStep === 'welcome') {
     return <WelcomeScreen onGetStarted={() => setSetupStep('profile')} />;
   }
 
-  // --- Screen 1b: Profile Setup (Initial Onboarding or Edit from Settings) ---
+  // Screen 1b: Profile Setup / Edit
   if (setupStep === 'profile' || editingProfile) {
     return (
       <OnboardingScreen
@@ -408,134 +400,189 @@ export default function App() {
   }
 
   const requiredSpikes = getRequiredSpikes(settings.pattern);
-  const isAmber = phase === 'armed' && audio.spikeCount > 0;
   const isArmed = phase === 'armed';
-
-  const patternHint =
+  const remainingClaps = Math.max(0, requiredSpikes - audio.spikeCount);
+  const patternSubtitle =
     settings.pattern === '2-claps'
       ? '2 sharp claps to trigger SOS'
       : settings.pattern === 'cough-test'
-      ? 'Experimental sustained spike trigger'
+      ? 'Experimental sustained-spike trigger'
       : '3 sharp claps to trigger SOS';
 
   return (
-    <div className="min-h-screen w-full bg-surface text-on-surface flex flex-col">
-      <div className="min-h-screen w-full max-w-md mx-auto flex flex-col justify-between">
-        {/* --- Screen 2: Monitoring Dashboard (Home Tab) --- */}
+    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full bg-backdrop flex items-center justify-center">
+      <div className="h-full w-full max-w-[420px] mx-auto bg-canvas sm:shadow-frame sm:border-x sm:border-border flex flex-col overflow-hidden">
+        {/* Screen 2: Main Monitoring Dashboard (Home) */}
         {activeTab === 'home' && (
-          <main className="flex-1 px-page-margin pt-gutter-lg pb-gutter-md flex flex-col justify-between gap-gutter-lg">
-            {/* Top Bar: Logo, Status Pill, Profile Icon */}
-            <header className="flex items-center justify-between gap-gutter-sm">
-              <div className="flex items-center gap-gutter-sm shrink-0">
-                <div
-                  className="w-9 h-9 rounded-md bg-primary-container border border-primary flex items-center justify-center text-primary"
+          <div className="flex-1 min-h-0 flex flex-col justify-between">
+            {/* 1. Top Bar (56px, white, subtle bottom border) */}
+            <header className="shrink-0 h-[56px] bg-surface border-b border-border px-4 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className="w-8 h-8 rounded-full bg-[#0E6F4E] text-white flex items-center justify-center"
                   aria-hidden="true"
                 >
-                  <AudioWaveform className="w-5 h-5" />
-                </div>
-                <span className="font-headline text-headline-sm text-on-surface">
+                  <AudioWaveform className="w-4 h-4" />
+                </span>
+                <span className="text-[17px] font-extrabold tracking-tight text-ink">
                   PING
                 </span>
               </div>
 
               <span
                 role="status"
-                className={`inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-full border font-label text-label-sm ${
-                  isAmber
-                    ? 'bg-secondary-container border-secondary text-on-secondary-container'
-                    : isArmed
-                    ? 'bg-primary-container border-primary text-on-primary-container'
-                    : 'bg-surface-container border-outline text-on-surface-variant'
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold ${
+                  isArmed
+                    ? 'bg-tint-soft text-[#0E6F4E]'
+                    : 'bg-[#F1F5F3] text-ink-muted'
                 }`}
               >
                 <span
                   className={`w-2 h-2 rounded-full ${
-                    isAmber
-                      ? 'bg-secondary animate-pulse'
-                      : isArmed
-                      ? 'bg-primary'
-                      : 'bg-on-surface-variant'
+                    isArmed ? 'bg-[#10B981]' : 'bg-[#94A39C]'
                   }`}
                   aria-hidden="true"
                 />
-                <span className="truncate">
-                  {isAmber
-                    ? 'Spike detected'
-                    : isArmed
-                    ? 'Ping is listening'
-                    : 'Monitoring is OFF'}
-                </span>
+                {isArmed ? 'Listening' : 'Monitoring OFF'}
               </span>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('settings')}
-                aria-label="Open Profile and Settings"
-                className="inline-flex items-center justify-center w-11 h-11 shrink-0 rounded-md bg-surface-container border border-outline text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container-high focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                aria-label="Profile and Settings"
+                className="w-9 h-9 rounded-full bg-surface border border-border flex items-center justify-center text-ink-muted hover:text-ink hover:bg-canvas transition-colors shrink-0"
               >
-                <User className="w-5 h-5" aria-hidden="true" />
+                <User className="w-4 h-4" aria-hidden="true" />
               </button>
             </header>
 
-            {/* Center: Pulsing Mic Ring, Heading, Waveform + 3 Clap Dots */}
-            <section
-              className="flex flex-col items-center gap-gutter-md my-auto"
-              aria-label="Acoustic listening monitor"
-            >
-              <div className="relative flex items-center justify-center w-44 h-44">
-                <span
-                  className={`absolute inset-0 rounded-full border transition-opacity duration-state-change ${
-                    isArmed
-                      ? isAmber
-                        ? 'border-secondary bg-secondary-container/40 animate-calm-ring opacity-100'
-                        : 'border-primary bg-primary-container/40 animate-calm-ring opacity-100'
-                      : 'border-outline opacity-25'
-                  }`}
-                  aria-hidden="true"
-                />
-                <button
-                  type="button"
-                  onClick={handleToggleArm}
-                  aria-label={
-                    isArmed
-                      ? 'Stop acoustic monitoring'
-                      : 'Start acoustic monitoring'
-                  }
-                  className={`relative z-10 w-28 h-28 rounded-full border-2 flex items-center justify-center transition-all duration-state-change ease-state-change active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 ${
-                    isArmed
-                      ? isAmber
-                        ? 'bg-secondary-container border-secondary text-secondary focus-visible:outline-secondary'
-                        : 'bg-primary-container border-primary text-primary focus-visible:outline-primary'
-                      : 'bg-surface-container border-outline text-on-surface-variant hover:border-primary/60 focus-visible:outline-primary'
-                  }`}
-                >
-                  {isArmed ? (
-                    <Mic className="w-12 h-12" aria-hidden="true" />
-                  ) : (
-                    <MicOff className="w-11 h-11" aria-hidden="true" />
-                  )}
-                </button>
-              </div>
+            {/* Inner Content: Zero-Scroll Compact Rhythm */}
+            <main className="flex-1 min-h-0 px-4 py-3 flex flex-col justify-between gap-2.5">
+              {/* 2. Hero Listening Zone */}
+              <section
+                className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-3"
+                aria-label="Acoustic monitor"
+              >
+                <div className="relative flex items-center justify-center">
+                  {/* Subtle flanking waveform ticks */}
+                  <div
+                    className="hidden sm:flex items-center gap-1 mr-4"
+                    aria-hidden="true"
+                  >
+                    <span
+                      className={`w-1 h-3 rounded-full ${
+                        isArmed ? 'bg-[#10B981]/35' : 'bg-border'
+                      }`}
+                    />
+                    <span
+                      className={`w-1 h-5 rounded-full ${
+                        isArmed ? 'bg-[#10B981]/50' : 'bg-border'
+                      }`}
+                    />
+                    <span
+                      className={`w-1 h-3.5 rounded-full ${
+                        isArmed ? 'bg-[#10B981]/35' : 'bg-border'
+                      }`}
+                    />
+                  </div>
 
-              <div className="flex flex-col items-center gap-gutter-xs text-center">
-                <h1 className="font-headline text-headline-lg-mobile text-on-surface">
-                  {isArmed
-                    ? 'Listening for your safety'
-                    : 'Monitoring is paused'}
-                </h1>
-                <p className="font-body text-body-md text-on-surface-variant">
-                  {patternHint}
-                </p>
-              </div>
+                  {/* 3 Crisp Concentric Emerald Rings + Solid #0E6F4E Mic Button */}
+                  <div className="relative w-40 h-40 flex items-center justify-center">
+                    <span
+                      className={`absolute inset-0 rounded-full border ${
+                        isArmed
+                          ? 'border-[#0E6F4E]/15 animate-ring-pulse-light'
+                          : 'border-[#DCE5E0]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`absolute inset-3.5 rounded-full border ${
+                        isArmed
+                          ? 'border-[#0E6F4E]/25 animate-ring-pulse-light'
+                          : 'border-[#DCE5E0]'
+                      }`}
+                      style={{ animationDelay: '0.4s' }}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`absolute inset-7 rounded-full border ${
+                        isArmed
+                          ? 'border-[#0E6F4E]/35 bg-tint-soft/70'
+                          : 'border-[#DCE5E0] bg-[#F1F5F3]/60'
+                      }`}
+                      aria-hidden="true"
+                    />
 
-              {audio.micError && (
-                <div className="w-full rounded-md bg-error-container border border-error px-gutter-md py-gutter-sm font-body text-mono-sm text-on-error-container text-center">
-                  {audio.micError}
+                    <button
+                      type="button"
+                      onClick={handleToggleArm}
+                      aria-label={
+                        isArmed ? 'Stop monitoring' : 'Start monitoring'
+                      }
+                      className={`relative z-10 w-[84px] h-[84px] rounded-full flex items-center justify-center transition-all active:scale-95 ${
+                        isArmed
+                          ? 'bg-[#0E6F4E] hover:bg-[#0B5A3F] text-white'
+                          : 'bg-[#FFFFFF] border-2 border-[#0E6F4E] text-[#0E6F4E] hover:bg-tint-soft'
+                      }`}
+                    >
+                      {isArmed ? (
+                        <Mic className="w-9 h-9" aria-hidden="true" />
+                      ) : (
+                        <MicOff className="w-8 h-8" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+
+                  <div
+                    className="hidden sm:flex items-center gap-1 ml-4"
+                    aria-hidden="true"
+                  >
+                    <span
+                      className={`w-1 h-3.5 rounded-full ${
+                        isArmed ? 'bg-[#10B981]/35' : 'bg-border'
+                      }`}
+                    />
+                    <span
+                      className={`w-1 h-5 rounded-full ${
+                        isArmed ? 'bg-[#10B981]/50' : 'bg-border'
+                      }`}
+                    />
+                    <span
+                      className={`w-1 h-3 rounded-full ${
+                        isArmed ? 'bg-[#10B981]/35' : 'bg-border'
+                      }`}
+                    />
+                  </div>
                 </div>
-              )}
 
-              {/* Live Waveform Card with Clap Dots */}
-              <article className="w-full rounded-xl bg-surface-container border border-outline p-gutter-md flex flex-col gap-gutter-sm">
+                <div className="flex flex-col gap-0.5">
+                  <h1 className="text-[20px] font-bold tracking-tight text-ink leading-tight">
+                    {isArmed
+                      ? 'Listening for your safety'
+                      : 'Tap to start monitoring'}
+                  </h1>
+                  <p className="text-[13px] text-ink-muted">{patternSubtitle}</p>
+                </div>
+
+                {audio.micError && (
+                  <p className="w-full rounded-xl bg-crimson-soft border border-crimson-border px-3 py-2 text-[12px] font-medium text-[#DC2626]">
+                    {audio.micError}
+                  </p>
+                )}
+              </section>
+
+              {/* 3. Compact Audio & Clap Card */}
+              <article className="shrink-0 safety-card rounded-2xl p-3.5 flex flex-col gap-2.5">
+                <div className="flex items-center justify-between text-[10.5px] font-bold tracking-[0.08em] uppercase">
+                  <span className="text-ink-muted">AMBIENT SOUND</span>
+                  <span
+                    className={isArmed ? 'text-[#0E6F4E]' : 'text-ink-subtle'}
+                  >
+                    {isArmed ? 'AUDIO ACTIVE' : 'AUDIO IDLE'}
+                  </span>
+                </div>
+
                 <Visualizer
                   waveformRef={audio.waveformRef}
                   threshold={settings.threshold}
@@ -544,97 +591,99 @@ export default function App() {
                   isListening={audio.isListening}
                 />
 
-                <div className="pt-gutter-xs border-t border-outline flex items-center justify-between">
-                  <span className="font-label text-label-sm text-on-surface-variant">
-                    Clap detection
-                  </span>
-                  <div
-                    className="flex items-center gap-gutter-sm"
-                    role="group"
-                    aria-label={`${audio.spikeCount} of ${requiredSpikes} spikes detected`}
-                  >
+                <div className="pt-2 border-t border-border flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-bold tracking-[0.08em] uppercase text-ink-muted">
+                      CLAP DETECTION
+                    </span>
+                    <span className="text-[11px] text-ink-muted tabular-nums">
+                      {audio.spikeCount > 0
+                        ? `Waiting for ${remainingClaps} more within 2.5s`
+                        : 'Ready'}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-1.5">
                     {Array.from({ length: requiredSpikes }).map((_, idx) => {
-                      const active = idx < audio.spikeCount;
+                      const detected = idx < audio.spikeCount;
                       return (
-                        <span
+                        <div
                           key={idx}
-                          className={`w-3.5 h-3.5 rounded-full transition-colors duration-state-change ${
-                            active
-                              ? 'bg-secondary'
-                              : 'bg-surface-container-high border border-outline'
+                          className={`h-8 rounded-full flex items-center justify-center text-[10.5px] font-bold tracking-wide transition-colors ${
+                            detected
+                              ? 'bg-[#D97706] text-white'
+                              : 'bg-canvas border border-border text-ink-subtle'
                           }`}
-                          aria-label={
-                            active
-                              ? `Clap ${idx + 1} detected`
-                              : `Clap ${idx + 1} waiting`
-                          }
-                        />
+                        >
+                          {detected ? `CLAP ${idx + 1} ✓` : `CLAP ${idx + 1}`}
+                        </div>
                       );
                     })}
                   </div>
                 </div>
               </article>
-            </section>
 
-            {/* Primary Control & Contact Footer */}
-            <section
-              className="flex flex-col gap-gutter-md"
-              aria-label="Monitoring controls and contact"
-            >
+              {/* 4. Primary Action Button */}
               <button
                 type="button"
                 onClick={handleToggleArm}
-                className={`w-full inline-flex items-center justify-center min-h-[56px] px-gutter-lg py-gutter-md rounded-md font-label text-label-lg transition-colors duration-state-change ease-state-change active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
-                  isArmed
-                    ? 'bg-surface-container border border-outline text-on-surface hover:bg-surface-container-high'
-                    : 'bg-primary text-on-primary hover:opacity-90'
-                }`}
+                className="shrink-0 w-full h-12 rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] active:scale-[0.99] transition-all text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2"
               >
-                {audio.micStatus === 'requesting'
-                  ? 'Requesting Microphone…'
-                  : isArmed
-                  ? 'Stop Monitoring'
-                  : 'Activate Monitoring'}
+                {audio.micStatus === 'requesting' ? (
+                  <span>Requesting Microphone...</span>
+                ) : isArmed ? (
+                  <>
+                    <Square
+                      className="w-3.5 h-3.5 fill-current"
+                      aria-hidden="true"
+                    />
+                    <span>Stop Monitoring</span>
+                  </>
+                ) : (
+                  <span>Start Monitoring</span>
+                )}
               </button>
 
-              <div className="flex items-center justify-between gap-gutter-sm px-gutter-xs">
-                <div className="flex flex-col min-w-0">
-                  <span className="font-label text-label-sm text-on-surface truncate">
-                    {settings.contactName.trim() || 'No emergency contact'}
-                  </span>
-                  <span className="font-mono text-mono-sm text-on-surface-variant tabular-nums">
-                    {settings.contactPhone.trim() || 'Tap Settings to configure'}
-                  </span>
+              {/* 5. Emergency Contact Strip */}
+              <button
+                type="button"
+                onClick={() => setActiveTab('settings')}
+                className="shrink-0 w-full rounded-xl bg-tint border border-[#DCEAE3] px-3.5 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-tint-soft transition-colors"
+              >
+                <div className="min-w-0">
+                  <div className="text-[10px] font-bold tracking-[0.08em] uppercase text-[#0E6F4E]">
+                    EMERGENCY CONTACT
+                  </div>
+                  <div className="text-[13.5px] font-bold text-ink truncate leading-tight mt-0.5">
+                    {settings.contactName.trim() || 'Not configured'}
+                  </div>
+                  <div className="text-[11.5px] text-ink-muted tabular-nums truncate">
+                    {settings.contactPhone.trim() || 'Tap to add number'}
+                  </div>
                 </div>
+
                 <span
-                  className={`inline-flex items-center gap-gutter-xs font-label text-label-sm shrink-0 ${
-                    isArmed ? 'text-primary' : 'text-on-surface-variant'
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
+                    audio.micStatus === 'denied' || audio.micStatus === 'error'
+                      ? 'bg-crimson-soft text-[#DC2626]'
+                      : 'bg-surface border border-[#CFE4DA] text-[#0E6F4E]'
                   }`}
                 >
-                  {isArmed ? (
-                    <Mic className="w-4 h-4" aria-hidden="true" />
-                  ) : (
-                    <MicOff className="w-4 h-4" aria-hidden="true" />
-                  )}
-                  <span>
-                    {isArmed
-                      ? wakeLock.isActive
-                        ? 'Mic · Awake'
-                        : 'Mic Ready'
-                      : 'Mic Idle'}
-                  </span>
+                  {audio.micStatus === 'denied' || audio.micStatus === 'error'
+                    ? 'Mic Needed'
+                    : 'Mic Ready'}
                 </span>
-              </div>
-            </section>
-          </main>
+              </button>
+            </main>
+          </div>
         )}
 
-        {/* --- Screen 6: Activity Log Tab --- */}
+        {/* Screen 6: Activity Log */}
         {activeTab === 'activity' && (
           <ActivityView entries={logEntries} onClear={handleClearLog} />
         )}
 
-        {/* --- Screen 5: Settings & Profile Tab --- */}
+        {/* Screen 5: Settings & Profile */}
         {activeTab === 'settings' && (
           <SettingsView
             settings={settings}
@@ -642,22 +691,21 @@ export default function App() {
             geoStatus={geo.status}
             onChange={updateSettings}
             onEditProfile={() => setEditingProfile(true)}
-            onOpenActivity={() => setActiveTab('activity')}
             onSimulateTrigger={handleSimulateTrigger}
           />
         )}
 
-        {/* Bottom Navigation Bar */}
+        {/* 6. Bottom Navigation Bar */}
         <BottomNav activeTab={activeTab} onChange={setActiveTab} />
       </div>
 
-      {/* --- Screen 3: SOS Countdown Overlay --- */}
+      {/* Screen 3: SOS Countdown Overlay */}
       {phase === 'countdown' && (
         <CountdownOverlay
           secondsLeft={secondsLeft}
           totalSeconds={settings.countdownSeconds}
           soundEnabled={settings.alarmSoundEnabled}
-          contactName={settings.contactName}
+          vibrationEnabled={settings.vibrationEnabled}
           onToggleSound={() =>
             updateSettings({
               ...settings,
@@ -668,7 +716,7 @@ export default function App() {
         />
       )}
 
-      {/* --- Screen 4: SOS Dispatch Result Overlay --- */}
+      {/* Screen 4: SOS Dispatch Result */}
       {phase === 'sent' && sentPayload && (
         <SosSentScreen
           payload={sentPayload}

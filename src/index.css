@@ -6,9 +6,9 @@
   html,
   body,
   #root {
-    min-height: 100%;
-    background-color: #101513;
-    color: #f5f7f6;
+    height: 100%;
+    background-color: #eef2f0;
+    color: #111815;
   }
 
   * {
@@ -16,12 +16,18 @@
   }
 }
 
+.safety-card {
+  background: #ffffff;
+  border: 1px solid #e4ebe7;
+  box-shadow: 0 1px 3px rgba(15, 23, 20, 0.04);
+}
+
 input[type='range'].ping-slider {
   -webkit-appearance: none;
   appearance: none;
   height: 6px;
   border-radius: 9999px;
-  background: #2a3530;
+  background: #e4ebe7;
   outline: none;
 }
 
@@ -31,9 +37,9 @@ input[type='range'].ping-slider::-webkit-slider-thumb {
   width: 20px;
   height: 20px;
   border-radius: 9999px;
-  background: #10b981;
-  border: 2px solid #101513;
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);
+  background: #0e6f4e;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(14, 111, 78, 0.35);
   cursor: pointer;
 }
 
@@ -41,8 +47,8 @@ input[type='range'].ping-slider::-moz-range-thumb {
   width: 20px;
   height: 20px;
   border-radius: 9999px;
-  background: #10b981;
-  border: 2px solid #101513;
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35);
+  background: #0e6f4e;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(14, 111, 78, 0.35);
   cursor: pointer;
 }

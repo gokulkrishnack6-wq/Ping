@@ -79,21 +79,20 @@ export default function OnboardingScreen({
     const fullContactPhone = combinePhone(contactCode, contactNumber);
 
     if (userName.trim().length < 2) {
-      nextErrors.userName = 'Please enter your full name.';
+      nextErrors.userName = 'Enter your full name.';
     }
     if (!userNumber.replace(/[^\d]/g, '')) {
-      nextErrors.userPhone = 'Please enter your phone number.';
+      nextErrors.userPhone = 'Enter your phone number.';
     } else if (!normalizePhone(fullUserPhone).isValid) {
-      nextErrors.userPhone = 'Enter a valid 10-digit mobile number.';
+      nextErrors.userPhone = 'Enter a valid 10-digit number.';
     }
     if (contactName.trim().length < 2) {
-      nextErrors.contactName = "Please enter your emergency contact's name.";
+      nextErrors.contactName = 'Enter emergency contact name.';
     }
     if (!contactNumber.replace(/[^\d]/g, '')) {
-      nextErrors.contactPhone =
-        "Please enter your emergency contact's phone number.";
+      nextErrors.contactPhone = 'Enter emergency contact number.';
     } else if (!normalizePhone(fullContactPhone).isValid) {
-      nextErrors.contactPhone = 'Enter a valid 10-digit mobile number.';
+      nextErrors.contactPhone = 'Enter a valid 10-digit number.';
     }
 
     return {
@@ -119,58 +118,55 @@ export default function OnboardingScreen({
   }
 
   return (
-    <div className="min-h-screen w-full bg-surface text-on-surface flex flex-col">
-      <main className="min-h-screen w-full max-w-md mx-auto px-page-margin py-gutter-lg flex flex-col justify-between gap-gutter-lg">
+    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full bg-backdrop flex items-center justify-center">
+      <main className="h-full w-full max-w-[420px] mx-auto bg-canvas sm:shadow-frame sm:border-x sm:border-border px-5 py-4 flex flex-col justify-between">
         {/* Header */}
-        <header className="flex flex-col gap-gutter-sm pt-gutter-xs">
+        <header className="shrink-0 flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
             {onBack ? (
               <button
                 type="button"
                 onClick={onBack}
                 aria-label={mode === 'edit' ? 'Back to Settings' : 'Back to Welcome'}
-                className="inline-flex items-center justify-center w-10 h-10 rounded-md bg-surface-container border border-outline text-on-surface transition-colors duration-state-change ease-state-change hover:bg-surface-container-high"
+                className="w-10 h-10 rounded-full bg-surface border border-border flex items-center justify-center text-ink hover:bg-tint-soft transition-colors"
               >
                 <ArrowLeft className="w-5 h-5" aria-hidden="true" />
               </button>
             ) : (
               <span className="w-10 h-10" aria-hidden="true" />
             )}
-            <span className="font-label text-label-sm text-on-surface-variant uppercase">
+            <span className="text-[11px] font-bold tracking-[0.12em] uppercase text-ink-muted">
               {mode === 'edit' ? 'EDIT PROFILE' : 'QUICK SETUP'}
             </span>
           </div>
 
-          <div className="flex flex-col gap-gutter-xs pt-gutter-sm">
-            <h1 className="font-headline text-headline-lg-mobile text-on-surface">
+          <div>
+            <h1 className="text-[22px] leading-tight font-bold tracking-tight text-ink">
               {mode === 'edit'
                 ? 'Edit your safety profile'
                 : 'Set up your safety profile'}
             </h1>
-            <p className="font-body text-body-md text-on-surface-variant">
-              Add your details and one trusted emergency contact.
+            <p className="text-[13px] text-ink-muted mt-0.5">
+              Used when PING prepares your emergency alert.
             </p>
           </div>
         </header>
 
-        {/* 4-Field Form */}
+        {/* Compact 2-Group Form — Zero Scroll */}
         <form
           id="ping-profile-form"
           onSubmit={handleSubmit}
           noValidate
-          className="flex flex-col gap-gutter-lg my-auto"
+          className="flex flex-col gap-3 my-auto py-2"
         >
-          {/* Personal Details */}
-          <section
-            className="flex flex-col gap-gutter-md"
-            aria-label="Personal details"
-          >
-            <h2 className="font-label text-label-sm text-primary uppercase tracking-wider">
+          {/* Personal Details Card */}
+          <section className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5">
+            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#0E6F4E]">
               Personal Details
-            </h2>
+            </span>
 
-            <label className="w-full flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-on-surface-variant">
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-ink-muted">
                 Full name
               </span>
               <input
@@ -184,28 +180,28 @@ export default function OnboardingScreen({
                   }
                 }}
                 placeholder="e.g. Aarav Mehta"
-                className="w-full min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-surface-container border border-outline text-on-surface font-body text-body-md placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                className="w-full h-11 px-3 rounded-xl bg-canvas border border-border text-[14px] text-ink placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
               />
               {errors.userName && (
-                <span className="font-label text-label-sm text-error">
+                <span className="text-[11px] font-medium text-crimson-alert">
                   {errors.userName}
                 </span>
               )}
             </label>
 
-            <div className="w-full flex flex-col gap-gutter-xs">
+            <div className="flex flex-col gap-1">
               <label
                 htmlFor="user-phone"
-                className="font-label text-label-sm text-on-surface-variant"
+                className="text-[12px] font-medium text-ink-muted"
               >
                 Phone number
               </label>
-              <div className="flex items-center gap-gutter-sm">
+              <div className="flex items-center gap-2">
                 <select
                   aria-label="Country code"
                   value={userCode}
                   onChange={(e) => setUserCode(e.target.value)}
-                  className="min-h-[48px] px-gutter-sm py-gutter-sm rounded-md bg-surface-container border border-outline text-on-surface font-mono text-mono-md tabular-nums focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                  className="h-11 px-2.5 rounded-xl bg-canvas border border-border text-[14px] font-medium text-ink tabular-nums focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
                 >
                   {COUNTRY_CODES.map((c) => (
                     <option key={c} value={c}>
@@ -226,15 +222,15 @@ export default function OnboardingScreen({
                     }
                   }}
                   placeholder="98201 44510"
-                  className="flex-1 min-w-0 min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-surface-container border border-outline text-on-surface font-mono text-mono-md tabular-nums placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-canvas border border-border text-[14px] text-ink tabular-nums placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
                 />
               </div>
               {errors.userPhone ? (
-                <span className="font-label text-label-sm text-error">
+                <span className="text-[11px] font-medium text-crimson-alert">
                   {errors.userPhone}
                 </span>
               ) : userPhoneValid ? (
-                <span className="font-label text-label-sm text-primary flex items-center gap-gutter-xs">
+                <span className="text-[11px] font-medium text-[#0E6F4E] flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                   Valid mobile number
                 </span>
@@ -242,17 +238,14 @@ export default function OnboardingScreen({
             </div>
           </section>
 
-          {/* Emergency Contact */}
-          <section
-            className="flex flex-col gap-gutter-md pt-gutter-sm border-t border-outline"
-            aria-label="Emergency contact"
-          >
-            <h2 className="font-label text-label-sm text-primary uppercase tracking-wider">
+          {/* Emergency Contact Card */}
+          <section className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5">
+            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#0E6F4E]">
               Emergency Contact
-            </h2>
+            </span>
 
-            <label className="w-full flex flex-col gap-gutter-xs">
-              <span className="font-label text-label-sm text-on-surface-variant">
+            <label className="flex flex-col gap-1">
+              <span className="text-[12px] font-medium text-ink-muted">
                 Contact name
               </span>
               <input
@@ -265,28 +258,28 @@ export default function OnboardingScreen({
                   }
                 }}
                 placeholder="e.g. Priya Sharma"
-                className="w-full min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-surface-container border border-outline text-on-surface font-body text-body-md placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                className="w-full h-11 px-3 rounded-xl bg-canvas border border-border text-[14px] text-ink placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
               />
               {errors.contactName && (
-                <span className="font-label text-label-sm text-error">
+                <span className="text-[11px] font-medium text-crimson-alert">
                   {errors.contactName}
                 </span>
               )}
             </label>
 
-            <div className="w-full flex flex-col gap-gutter-xs">
+            <div className="flex flex-col gap-1">
               <label
                 htmlFor="contact-phone"
-                className="font-label text-label-sm text-on-surface-variant"
+                className="text-[12px] font-medium text-ink-muted"
               >
                 Contact phone number
               </label>
-              <div className="flex items-center gap-gutter-sm">
+              <div className="flex items-center gap-2">
                 <select
                   aria-label="Emergency contact country code"
                   value={contactCode}
                   onChange={(e) => setContactCode(e.target.value)}
-                  className="min-h-[48px] px-gutter-sm py-gutter-sm rounded-md bg-surface-container border border-outline text-on-surface font-mono text-mono-md tabular-nums focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                  className="h-11 px-2.5 rounded-xl bg-canvas border border-border text-[14px] font-medium text-ink tabular-nums focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
                 >
                   {COUNTRY_CODES.map((c) => (
                     <option key={c} value={c}>
@@ -306,28 +299,24 @@ export default function OnboardingScreen({
                     }
                   }}
                   placeholder="98765 43210"
-                  className="flex-1 min-w-0 min-h-[48px] px-gutter-md py-gutter-sm rounded-md bg-surface-container border border-outline text-on-surface font-mono text-mono-md tabular-nums placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
+                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-canvas border border-border text-[14px] text-ink tabular-nums placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
                 />
               </div>
-              {errors.contactPhone ? (
-                <span className="font-label text-label-sm text-error">
+              {errors.contactPhone && (
+                <span className="text-[11px] font-medium text-crimson-alert">
                   {errors.contactPhone}
-                </span>
-              ) : (
-                <span className="font-label text-label-sm text-on-surface-variant">
-                  Receives WhatsApp &amp; SMS alerts with your GPS location
                 </span>
               )}
             </div>
           </section>
         </form>
 
-        {/* Save & Continue */}
-        <footer className="w-full pt-gutter-sm pb-gutter-xs">
+        {/* Bottom CTA */}
+        <footer className="shrink-0 pt-1 pb-1">
           <button
             type="submit"
             form="ping-profile-form"
-            className="w-full inline-flex items-center justify-center min-h-[56px] px-gutter-lg py-gutter-md rounded-md bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:opacity-90 active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            className="w-full min-h-[52px] rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] active:scale-[0.99] transition-all text-white text-[15px] font-semibold"
           >
             {mode === 'edit' ? 'Save Changes' : 'Save & Continue'}
           </button>
