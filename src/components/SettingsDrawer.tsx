@@ -1,5 +1,6 @@
 import { Link2, Phone, X, Zap } from 'lucide-react';
 import { PingSettings, PatternMode } from '../types';
+import { normalizePhone } from '../utils/dispatch';
 
 interface SettingsDrawerProps {
   isOpen: boolean;
@@ -12,7 +13,7 @@ interface SettingsDrawerProps {
 const PATTERN_OPTIONS: { value: PatternMode; label: string }[] = [
   { value: '3-claps', label: '3 Claps' },
   { value: '2-claps', label: '2 Claps' },
-  { value: 'cough-test', label: 'Cough Test' },
+  { value: 'cough-test', label: 'Cough (Exp.)' },
 ];
 
 export function thresholdToDb(value: number): string {
@@ -98,6 +99,12 @@ export default function SettingsDrawer({
                 className="w-full min-h-[48px] pl-11 pr-gutter-md py-gutter-sm rounded-md bg-surface-container-high border border-outline text-on-surface font-mono text-mono-md placeholder:text-on-surface-variant/60 focus:border-primary focus:ring-1 focus:ring-primary focus:outline-none"
               />
             </div>
+            {settings.contactPhone.trim() &&
+              !normalizePhone(settings.contactPhone).isValid && (
+                <span className="font-body text-mono-sm text-error">
+                  Enter a valid 10-digit number or include country code (e.g. +91).
+                </span>
+              )}
           </label>
 
           <label className="w-full flex flex-col gap-gutter-xs">

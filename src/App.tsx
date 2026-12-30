@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Info, MapPin, Mic, MicOff, Settings } from 'lucide-react';
+import { Info, MapPin, Mic, MicOff, Settings, Sun } from 'lucide-react';
 import ActivityLog from './components/ActivityLog';
 import CountdownOverlay from './components/CountdownOverlay';
 import SettingsDrawer, { thresholdToDb } from './components/SettingsDrawer';
@@ -12,8 +12,9 @@ import {
   ActivityLogEntry,
   AppPhase,
   DispatchState,
-  PingSettings,
   LogTone,
+  MicStatus,
+  PingSettings,
   SosPayload,
 } from './types';
 import { startAlarm, stopAlarm } from './utils/alarm';
@@ -23,7 +24,13 @@ import {
   buildWhatsAppUrl,
   sendWebhookAlert,
 } from './utils/dispatch';
-import { loadSettings, saveSettings } from './utils/storage';
+import {
+  clearActivityLogStorage,
+  loadActivityLog,
+  loadSettings,
+  saveActivityLog,
+  saveSettings,
+} from './utils/storage';
 
 export default function App() {
   const [settings, setSettings] = useState<PingSettings>(() =>
@@ -33,7 +40,9 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [tooltipOpen, setTooltipOpen] = useState(false);
-  const [logEntries, setLogEntries] = useState<ActivityLogEntry[]>([]);
+  const [logEntries, setLogEntries] = useState<ActivityLogEntry[]>(() =>
+    loadActivityLog()
+  );
   const [secondsLeft, setSecondsLeft] = useState<number>(
     settings.countdownSeconds
   );
@@ -43,10 +52,15 @@ export default function App() {
     webhookDetail: 'Not configured',
     whatsappUrl: null,
     smsUrl: null,
+    gpsFetching: false,
   });
 
   const countdownTimerRef = useRef<number | null>(null);
+  const countdownEndAtRef = useRef<number | null>(null);
+  const cancelledRef = useRef(false);
+  const dispatchLockRef = useRef(false);
   const phaseRef = useRef<AppPhase>(phase);
+  const bootedRef = useRef(false);
   phaseRef.current = phase;
 
   const appendLog = useCallback((message: string, tone: LogTone = 'neutral') => {
@@ -55,11 +69,21 @@ export default function App() {
       minute: '2-digit',
       second: '2-digit',
     });
-    setLogEntries((prev) => [
-      { id: `${Date.now()}-${Math.random()}`, timestamp, message, tone },
-      ...prev.slice(0, 39),
-    ]);
+    setLogEntries((prev) => {
+      const next = [
+        { id: `${Date.now()}-${Math.random()}`, timestamp, message, tone },
+        ...prev.slice(0, 49),
+      ];
+      saveActivityLog(next);
+      return next;
+    });
   }, []);
+
+  useEffect(() => {
+    if (bootedRef.current) return;
+    bootedRef.current = true;
+    appendLog('Application initialized', 'neutral');
+  }, [appendLog]);
 
   const updateSettings = useCallback((next: PingSettings) => {
     setSettings(next);
@@ -67,26 +91,63 @@ export default function App() {
   }, []);
 
   const wakeLock = useWakeLock();
-  const geo = useGeolocation(phase === 'armed' || phase === 'countdown');
+  const geo = useGeolocation(phase === 'armed' || phase === 'countdown', {
+    onFix: (loc) => {
+      appendLog(
+        `GPS location retrieved (±${Math.round(loc.accuracy)}m)`,
+        'emerald'
+      );
+    },
+    onError: (reason) => {
+      appendLog(`GPS retrieval failed: ${reason}`, 'amber');
+    },
+  });
 
   const clearCountdownTimer = useCallback(() => {
     if (countdownTimerRef.current !== null) {
       window.clearInterval(countdownTimerRef.current);
       countdownTimerRef.current = null;
     }
+    countdownEndAtRef.current = null;
   }, []);
 
   const triggerSosDispatch = useCallback(async () => {
+    // Hard guard against race conditions / duplicate dispatches after cancel
+    if (cancelledRef.current || dispatchLockRef.current) {
+      return;
+    }
+    dispatchLockRef.current = true;
+
     stopAlarm();
     clearCountdownTimer();
 
-    const payload = buildSosPayload(settings, geo.location);
-    const whatsappUrl = buildWhatsAppUrl(payload);
-    const smsUrl = buildSmsUrl(payload);
+    // Show SOS screen immediately with best known GPS so UI never hangs
+    const initialPayload = buildSosPayload(settings, geo.location);
+    const initialWa = buildWhatsAppUrl(initialPayload);
+    const initialSms = buildSmsUrl(initialPayload);
 
-    setSentPayload(payload);
+    setSentPayload(initialPayload);
     setPhase('sent');
-    appendLog('SOS dispatched & ready', 'red');
+    setDispatchState({
+      webhookStatus: settings.webhookUrl.trim() ? 'sending' : 'idle',
+      webhookDetail: settings.webhookUrl.trim()
+        ? 'Waiting for GPS fix...'
+        : 'No webhook URL configured',
+      whatsappUrl: initialWa,
+      smsUrl: initialSms,
+      gpsFetching: !geo.location,
+    });
+    appendLog('SOS dispatch initiated', 'red');
+
+    // Bounded non-blocking GPS refresh (max 3.5s)
+    const freshLoc = await geo.getFreshLocation(3500);
+    if (cancelledRef.current) return;
+
+    const finalPayload = buildSosPayload(settings, freshLoc);
+    const whatsappUrl = buildWhatsAppUrl(finalPayload);
+    const smsUrl = buildSmsUrl(finalPayload);
+
+    setSentPayload(finalPayload);
 
     if (settings.webhookUrl.trim()) {
       setDispatchState({
@@ -94,17 +155,21 @@ export default function App() {
         webhookDetail: 'Posting alert JSON to webhook...',
         whatsappUrl,
         smsUrl,
+        gpsFetching: false,
       });
-      const result = await sendWebhookAlert(settings.webhookUrl, payload);
+      const result = await sendWebhookAlert(settings.webhookUrl, finalPayload);
+      if (cancelledRef.current) return;
+
       setDispatchState({
-        webhookStatus: result.ok ? 'sent' : 'failed',
+        webhookStatus: result.ok ? 'accepted' : 'failed',
         webhookDetail: result.detail,
         whatsappUrl,
         smsUrl,
+        gpsFetching: false,
       });
       appendLog(
         result.ok
-          ? `Webhook sent (${result.detail})`
+          ? `Webhook request accepted (${result.detail})`
           : `Webhook failed (${result.detail})`,
         result.ok ? 'emerald' : 'red'
       );
@@ -114,9 +179,10 @@ export default function App() {
         webhookDetail: 'No webhook URL configured',
         whatsappUrl,
         smsUrl,
+        gpsFetching: false,
       });
     }
-  }, [appendLog, clearCountdownTimer, geo.location, settings]);
+  }, [appendLog, clearCountdownTimer, geo, settings]);
 
   const startCountdown = useCallback(
     (sourceLabel: string) => {
@@ -124,30 +190,56 @@ export default function App() {
         return;
       }
       clearCountdownTimer();
+      cancelledRef.current = false;
+      dispatchLockRef.current = false;
+
+      const totalMs = settings.countdownSeconds * 1000;
+      const endAt = Date.now() + totalMs;
+      countdownEndAtRef.current = endAt;
+
       setPhase('countdown');
       setSecondsLeft(settings.countdownSeconds);
-      startAlarm(settings.alarmSoundEnabled);
       appendLog(sourceLabel, 'red');
 
-      let remaining = settings.countdownSeconds;
+      // Drift-free timer comparing against exact target timestamp
       countdownTimerRef.current = window.setInterval(() => {
-        remaining -= 1;
-        if (remaining <= 0) {
+        if (cancelledRef.current || countdownEndAtRef.current === null) {
+          clearCountdownTimer();
+          return;
+        }
+        const remainingMs = countdownEndAtRef.current - Date.now();
+        const remainingSec = Math.max(0, Math.ceil(remainingMs / 1000));
+        setSecondsLeft(remainingSec);
+
+        if (remainingMs <= 0) {
           clearCountdownTimer();
           setSecondsLeft(0);
           void triggerSosDispatch();
-        } else {
-          setSecondsLeft(remaining);
         }
-      }, 1000);
+      }, 150);
     },
     [
       appendLog,
       clearCountdownTimer,
-      settings.alarmSoundEnabled,
       settings.countdownSeconds,
       triggerSosDispatch,
     ]
+  );
+
+  const handleMicPermission = useCallback(
+    (status: MicStatus, detail?: string) => {
+      if (status === 'listening') {
+        appendLog('Microphone permission granted', 'emerald');
+      } else if (status === 'denied') {
+        appendLog(
+          detail || 'Microphone permission denied',
+          'red'
+        );
+      } else if (status === 'error') {
+        appendLog(detail || 'Microphone initialization error', 'red');
+      }
+    },
+    [appendLog]
   );
 
   const audio = useAudioDetector({
@@ -155,23 +247,34 @@ export default function App() {
     pattern: settings.pattern,
     onSpike: (count, required, peak) => {
       appendLog(
-        `Spike ${count}/${required} detected (peak ${peak.toFixed(2)})`,
+        `Sound spike ${count}/${required} detected (peak ${peak.toFixed(2)})`,
         'amber'
       );
     },
-    onPatternTriggered: () => {
-      startCountdown('Trigger pattern matched — countdown started');
+    onPatternTriggered: (matchedPattern) => {
+      const label =
+        matchedPattern === '2-claps'
+          ? '2-clap pattern detected — countdown started'
+          : matchedPattern === 'cough-test'
+          ? 'Sustained spike detected (exp.) — countdown started'
+          : 'Three-clap pattern detected — countdown started';
+      startCountdown(label);
     },
+    onPermissionChange: handleMicPermission,
   });
 
+  // Single owner for emergency alarm lifecycle (prevents duplicate restarts)
   useEffect(() => {
     if (phase === 'countdown') {
       startAlarm(settings.alarmSoundEnabled);
+      return () => stopAlarm();
     }
+    stopAlarm();
   }, [phase, settings.alarmSoundEnabled]);
 
   useEffect(() => {
     return () => {
+      cancelledRef.current = true;
       stopAlarm();
       clearCountdownTimer();
     };
@@ -188,68 +291,71 @@ export default function App() {
 
     const ok = await audio.start();
     if (ok) {
-      await wakeLock.requestWakeLock();
+      const wl = await wakeLock.requestWakeLock();
       geo.requestOnce();
       setPhase('armed');
       appendLog(
-        wakeLock.isSupported
-          ? 'Armed Ping monitor (Wake Lock requested)'
-          : 'Armed Ping monitor',
+        wl
+          ? 'Monitor armed (Wake Lock active)'
+          : wakeLock.isSupported
+          ? 'Monitor armed (Wake Lock unavailable)'
+          : 'Monitor armed (Wake Lock unsupported)',
         'emerald'
       );
-    } else {
-      appendLog('Microphone permission failed', 'red');
     }
   };
 
   const handleCancelCountdown = () => {
+    cancelledRef.current = true;
+    dispatchLockRef.current = false;
     stopAlarm();
     clearCountdownTimer();
     audio.setPaused(false);
     audio.resetSpikes();
     setPhase(audio.isListening ? 'armed' : 'idle');
-    appendLog('False alarm canceled', 'emerald');
+    appendLog('Emergency countdown cancelled (false alarm)', 'emerald');
   };
 
-  const handleResetToArmed = async () => {
+  const handleResetToArmed = () => {
+    cancelledRef.current = true;
+    dispatchLockRef.current = false;
     stopAlarm();
     clearCountdownTimer();
     setSentPayload(null);
+    audio.resetSpikes();
 
     if (audio.isListening) {
       audio.setPaused(false);
-      audio.resetSpikes();
       setPhase('armed');
-      appendLog('Reset to armed mode', 'emerald');
+      appendLog('Emergency reset — monitor listening', 'emerald');
     } else {
-      const ok = await audio.start();
-      if (ok) {
-        await wakeLock.requestWakeLock();
-        setPhase('armed');
-        appendLog('Re-armed Ping monitor', 'emerald');
-      } else {
-        setPhase('idle');
-      }
+      setPhase('idle');
+      appendLog('Emergency reset — tap ARM LISTENER to resume', 'neutral');
     }
   };
 
   const handleSimulateTrigger = () => {
     audio.setPaused(true);
-    startCountdown('Simulated trigger (test mode)');
+    startCountdown('Simulated trigger (test mode) — countdown started');
+  };
+
+  const handleClearLog = () => {
+    setLogEntries([]);
+    clearActivityLogStorage();
   };
 
   const requiredSpikes = getRequiredSpikes(settings.pattern);
   const isAmber = phase === 'armed' && audio.spikeCount > 0;
   const listeningSubtext =
     settings.pattern === '2-claps'
-      ? 'Listening for 2 sharp claps'
+      ? 'Listening for 2 sharp claps in 2.5s'
       : settings.pattern === 'cough-test'
-      ? 'Listening for sustained spike (ML hook)'
-      : 'Listening for 3 sharp claps';
+      ? 'Experimental sustained-spike test'
+      : 'Listening for 3 sharp claps in 2.5s';
 
   const statusText =
     phase === 'idle'
-      ? 'Tap microphone or button below to arm Ping'
+      ? 'Not monitoring — tap below to arm Ping'
       : listeningSubtext;
 
   return (
@@ -282,8 +388,10 @@ export default function App() {
               />
               <span>
                 {isAmber
-                  ? 'Sound Spike Detected'
-                  : 'Open-Screen Active Monitor'}
+                  ? 'SOUND SPIKE DETECTED'
+                  : phase === 'armed'
+                  ? 'LISTENING · ACTIVE'
+                  : 'NOT MONITORING'}
               </span>
               <Info className="w-3.5 h-3.5 opacity-75" aria-hidden="true" />
             </button>
@@ -291,41 +399,61 @@ export default function App() {
 
           {tooltipOpen && (
             <div className="absolute top-12 z-30 w-full max-w-xs p-3 rounded-md bg-surface-container-high border border-outline font-body text-mono-sm text-on-surface-variant text-center shadow-2xl">
-              <span className="font-semibold text-on-surface">Ping</span> keeps
-              your screen awake using the Wake Lock API while armed. Keep this
-              tab open so mic monitoring stays active.
-              {wakeLock.isSupported
-                ? wakeLock.isActive
-                  ? ' (Wake Lock active)'
-                  : ' (Ready)'
-                : ' (Unsupported on this browser)'}
+              <span className="font-semibold text-on-surface">Ping</span> is an{' '}
+              <span className="font-semibold text-on-surface">
+                open-screen active monitor
+              </span>
+              . Keep this tab open on screen so the microphone stays active. It
+              does not monitor when locked or in the background.
             </div>
           )}
 
-          <div className="flex items-center gap-2 font-body text-body-md text-on-surface-variant text-center">
-            <span>{statusText}</span>
-          </div>
+          <p className="font-body text-body-md text-on-surface-variant text-center">
+            {statusText}
+          </p>
 
-          {/* Compact GPS Status Pill */}
-          <div className="inline-flex items-center gap-1.5 font-mono text-mono-sm text-on-surface-variant">
-            <MapPin
-              className={`w-3.5 h-3.5 ${
-                geo.status === 'ready'
-                  ? 'text-primary'
+          {/* Telemetry Pills: GPS + Wake Lock */}
+          <div className="flex flex-wrap items-center justify-center gap-gutter-sm font-mono text-mono-sm text-on-surface-variant">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin
+                className={`w-3.5 h-3.5 ${
+                  geo.status === 'ready'
+                    ? 'text-primary'
+                    : geo.status === 'denied'
+                    ? 'text-error'
+                    : 'text-on-surface-variant'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="tabular-nums">
+                {geo.location
+                  ? `GPS ±${Math.round(geo.location.accuracy)}m`
+                  : geo.status === 'locating'
+                  ? 'GPS acquiring…'
                   : geo.status === 'denied'
-                  ? 'text-error'
-                  : 'text-on-surface-variant'
-              }`}
-              aria-hidden="true"
-            />
-            <span className="tabular-nums">
-              {geo.location
-                ? `GPS ±${Math.round(geo.location.accuracy)}m`
-                : geo.status === 'locating'
-                ? 'Acquiring GPS…'
-                : geo.status === 'denied'
-                ? 'GPS denied'
-                : 'GPS ready on arm'}
+                  ? 'GPS denied'
+                  : 'GPS on arm'}
+              </span>
+            </span>
+
+            <span className="text-outline" aria-hidden="true">
+              •
+            </span>
+
+            <span className="inline-flex items-center gap-1.5">
+              <Sun
+                className={`w-3.5 h-3.5 ${
+                  wakeLock.isActive ? 'text-primary' : 'text-on-surface-variant'
+                }`}
+                aria-hidden="true"
+              />
+              <span>
+                {!wakeLock.isSupported
+                  ? 'No wake lock'
+                  : wakeLock.isActive
+                  ? 'Screen awake'
+                  : 'Wake lock idle'}
+              </span>
             </span>
           </div>
         </header>
@@ -413,6 +541,7 @@ export default function App() {
 
             <div className="flex items-center justify-between font-mono text-mono-sm text-on-surface-variant pt-0.5 tabular-nums">
               <span>PEAK {audio.peakLevel.toFixed(2)}</span>
+              <span>NOISE {audio.noiseFloor.toFixed(2)}</span>
               <span>SENS {settings.threshold.toFixed(2)}</span>
             </div>
           </article>
@@ -476,7 +605,13 @@ export default function App() {
                   : 'bg-primary text-on-primary hover:opacity-90 focus-visible:outline-primary'
               }`}
             >
-              <span>{phase === 'armed' ? 'DISARM' : 'ARM LISTENER'}</span>
+              <span>
+                {audio.micStatus === 'requesting'
+                  ? 'REQUESTING MIC…'
+                  : phase === 'armed'
+                  ? 'DISARM'
+                  : 'ARM LISTENER'}
+              </span>
             </button>
 
             <button
@@ -493,7 +628,7 @@ export default function App() {
             entries={logEntries}
             isOpen={logOpen}
             onToggle={() => setLogOpen((v) => !v)}
-            onClear={() => setLogEntries([])}
+            onClear={handleClearLog}
           />
         </div>
       </main>

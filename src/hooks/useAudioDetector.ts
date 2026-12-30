@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { PatternMode } from '../types';
+import { MicStatus, PatternMode } from '../types';
 import { triggerHaptic } from '../utils/alarm';
 
 interface UseAudioDetectorOptions {
   threshold: number; // 0.1 - 0.9 normalized peak
   pattern: PatternMode;
   onSpike: (count: number, required: number, peak: number) => void;
-  onPatternTriggered: () => void;
+  onPatternTriggered: (pattern: PatternMode) => void;
+  onPermissionChange?: (status: MicStatus, detail?: string) => void;
 }
 
 const DEBOUNCE_MS = 250;
+const RESUME_COOLDOWN_MS = 450;
 const WINDOW_MS = 2500;
 const WAVEFORM_BARS = 56;
 
 export function getRequiredSpikes(pattern: PatternMode): number {
   if (pattern === '2-claps') return 2;
-  if (pattern === 'cough-test') return 1; // Placeholder: sustained spike mode
+  if (pattern === 'cough-test') return 1; // Experimental sustained-spike mode
   return 3;
 }
 
@@ -24,10 +26,13 @@ export function useAudioDetector({
   pattern,
   onSpike,
   onPatternTriggered,
+  onPermissionChange,
 }: UseAudioDetectorOptions) {
   const [isListening, setIsListening] = useState(false);
+  const [micStatus, setMicStatus] = useState<MicStatus>('idle');
   const [spikeCount, setSpikeCount] = useState(0);
   const [peakLevel, setPeakLevel] = useState(0);
+  const [noiseFloor, setNoiseFloor] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -40,8 +45,11 @@ export function useAudioDetector({
   const patternRef = useRef(pattern);
   const onSpikeRef = useRef(onSpike);
   const onTriggeredRef = useRef(onPatternTriggered);
+  const onPermissionRef = useRef(onPermissionChange);
   const spikeTimestampsRef = useRef<number[]>([]);
   const lastSpikeTimeRef = useRef(0);
+  const resumeCooldownUntilRef = useRef(0);
+  const noiseFloorRef = useRef(0.02);
   const sustainedStartRef = useRef<number | null>(null);
   const waveformRef = useRef<Float32Array>(new Float32Array(WAVEFORM_BARS));
   const pausedForAlertRef = useRef(false);
@@ -50,6 +58,7 @@ export function useAudioDetector({
   patternRef.current = pattern;
   onSpikeRef.current = onSpike;
   onTriggeredRef.current = onPatternTriggered;
+  onPermissionRef.current = onPermissionChange;
 
   const resetSpikes = useCallback(() => {
     spikeTimestampsRef.current = [];
@@ -59,10 +68,11 @@ export function useAudioDetector({
 
   const setPaused = useCallback((paused: boolean) => {
     pausedForAlertRef.current = paused;
-    if (paused) {
-      spikeTimestampsRef.current = [];
-      sustainedStartRef.current = null;
-      setSpikeCount(0);
+    spikeTimestampsRef.current = [];
+    sustainedStartRef.current = null;
+    setSpikeCount(0);
+    if (!paused) {
+      resumeCooldownUntilRef.current = performance.now() + RESUME_COOLDOWN_MS;
     }
   }, []);
 
@@ -84,14 +94,18 @@ export function useAudioDetector({
     spikeTimestampsRef.current = [];
     sustainedStartRef.current = null;
     pausedForAlertRef.current = false;
+    noiseFloorRef.current = 0.02;
     setIsListening(false);
+    setMicStatus('idle');
     setSpikeCount(0);
     setPeakLevel(0);
+    setNoiseFloor(0);
   }, []);
 
   const registerValidSpike = useCallback((peak: number) => {
     const now = performance.now();
-    const required = getRequiredSpikes(patternRef.current);
+    const currentPattern = patternRef.current;
+    const required = getRequiredSpikes(currentPattern);
 
     // Filter out spikes older than the rolling window
     const recent = spikeTimestampsRef.current.filter(
@@ -109,7 +123,7 @@ export function useAudioDetector({
       pausedForAlertRef.current = true;
       spikeTimestampsRef.current = [];
       setSpikeCount(required);
-      onTriggeredRef.current();
+      onTriggeredRef.current(currentPattern);
     }
   }, []);
 
@@ -122,9 +136,15 @@ export function useAudioDetector({
       !navigator.mediaDevices ||
       !navigator.mediaDevices.getUserMedia
     ) {
-      setMicError('Microphone API is unavailable. Open over HTTPS or localhost.');
+      const msg =
+        'Microphone API is unavailable. Open Ping over HTTPS or localhost.';
+      setMicError(msg);
+      setMicStatus('error');
+      onPermissionRef.current?.('error', msg);
       return false;
     }
+
+    setMicStatus('requesting');
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -140,6 +160,10 @@ export function useAudioDetector({
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext })
           .webkitAudioContext;
+      if (!AudioCtx) {
+        throw new Error('Web Audio API is not supported in this browser.');
+      }
+
       const ctx = new AudioCtx();
       if (ctx.state === 'suspended') {
         await ctx.resume();
@@ -155,6 +179,8 @@ export function useAudioDetector({
 
       const timeDomain = new Float32Array(analyser.fftSize);
       setIsListening(true);
+      setMicStatus('listening');
+      onPermissionRef.current?.('listening');
 
       let frameCounter = 0;
 
@@ -163,7 +189,7 @@ export function useAudioDetector({
 
         analyserRef.current.getFloatTimeDomainData(timeDomain);
 
-        // Compute normalized peak & RMS
+        // Compute normalized peak & RMS directly from live mic samples
         let maxAbs = 0;
         let sumSq = 0;
         const step = Math.floor(timeDomain.length / WAVEFORM_BARS);
@@ -177,24 +203,28 @@ export function useAudioDetector({
             if (sample > maxAbs) maxAbs = sample;
             sumSq += sample * sample;
           }
-          // Smooth visual decay so bars look responsive & readable
           const prev = waveformRef.current[b];
           waveformRef.current[b] = barPeak > prev ? barPeak : prev * 0.82;
         }
 
         const rms = Math.sqrt(sumSq / timeDomain.length);
-        // Combine peak and boosted RMS so claps clearly stand out
         const level = Math.min(1, Math.max(maxAbs, rms * 1.4));
 
-        // Update React peak readout at ~15fps to avoid excessive re-renders
+        // Adaptive background noise floor (tracks steady ambient noise slowly)
+        if (level < thresholdRef.current * 0.9) {
+          noiseFloorRef.current =
+            noiseFloorRef.current * 0.96 + rms * 0.04;
+        }
+
         frameCounter += 1;
         if (frameCounter % 4 === 0) {
           setPeakLevel(level);
+          setNoiseFloor(noiseFloorRef.current);
         }
 
         const now = performance.now();
 
-        if (!pausedForAlertRef.current) {
+        if (!pausedForAlertRef.current && now >= resumeCooldownUntilRef.current) {
           // Expire rolling window automatically
           if (
             spikeTimestampsRef.current.length > 0 &&
@@ -206,12 +236,15 @@ export function useAudioDetector({
             setSpikeCount(spikeTimestampsRef.current.length);
           }
 
-          const activeThreshold = thresholdRef.current;
+          // Effective threshold stays above user slider AND minimally above ambient noise
+          const effectiveThreshold = Math.min(
+            0.95,
+            Math.max(thresholdRef.current, noiseFloorRef.current * 1.8)
+          );
 
           if (patternRef.current === 'cough-test') {
-            // Placeholder heuristic for sustained spike / cough test.
-            // A Teachable Machine audio classifier can replace this block directly.
-            if (level >= activeThreshold) {
+            // Experimental sustained-amplitude test (NOT ML cough recognition).
+            if (level >= effectiveThreshold) {
               if (sustainedStartRef.current === null) {
                 sustainedStartRef.current = now;
               } else if (now - sustainedStartRef.current >= 450) {
@@ -224,7 +257,7 @@ export function useAudioDetector({
           } else {
             // Clap spike detection with 250ms debounce
             if (
-              level >= activeThreshold &&
+              level >= effectiveThreshold &&
               now - lastSpikeTimeRef.current >= DEBOUNCE_MS
             ) {
               registerValidSpike(level);
@@ -238,14 +271,18 @@ export function useAudioDetector({
       rafIdRef.current = requestAnimationFrame(tick);
       return true;
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.name === 'NotAllowedError'
-            ? 'Microphone permission denied. Please allow mic access and retry.'
-            : err.message
-          : 'Could not access microphone.';
-      setMicError(msg);
+      const isDenied =
+        err instanceof Error &&
+        (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+      const msg = isDenied
+        ? 'Microphone permission denied. Allow mic access in browser settings and retry.'
+        : err instanceof Error
+        ? err.message
+        : 'Could not access microphone.';
       stop();
+      setMicError(msg);
+      setMicStatus(isDenied ? 'denied' : 'error');
+      onPermissionRef.current?.(isDenied ? 'denied' : 'error', msg);
       return false;
     }
   }, [registerValidSpike, stop]);
@@ -258,8 +295,10 @@ export function useAudioDetector({
 
   return {
     isListening,
+    micStatus,
     spikeCount,
     peakLevel,
+    noiseFloor,
     micError,
     waveformRef,
     start,

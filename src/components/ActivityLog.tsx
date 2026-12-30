@@ -42,7 +42,11 @@ export default function ActivityLog({
           {isOpen && entries.length > 0 && (
             <button
               type="button"
-              onClick={onClear}
+              onClick={() => {
+                if (window.confirm('Clear all activity log entries?')) {
+                  onClear();
+                }
+              }}
               className="p-1 text-on-surface-variant hover:text-error transition-colors duration-state-change"
               aria-label="Clear activity log"
             >

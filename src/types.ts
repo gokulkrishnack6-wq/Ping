@@ -2,6 +2,8 @@ export type PatternMode = '3-claps' | '2-claps' | 'cough-test';
 
 export type AppPhase = 'idle' | 'armed' | 'countdown' | 'sent';
 
+export type MicStatus = 'idle' | 'requesting' | 'listening' | 'denied' | 'error';
+
 export interface PingSettings {
   contactName: string;
   contactPhone: string;
@@ -38,17 +40,19 @@ export interface SosPayload {
   lng: number | null;
   accuracy: number | null;
   mapsUrl: string | null;
+  locationTimestamp: string | null;
   timestamp: string;
   contactName: string;
   contactPhone: string;
   pattern: PatternMode;
 }
 
-export type WebhookStatus = 'idle' | 'sending' | 'sent' | 'failed';
+export type WebhookStatus = 'idle' | 'sending' | 'accepted' | 'failed';
 
 export interface DispatchState {
   webhookStatus: WebhookStatus;
   webhookDetail: string;
   whatsappUrl: string | null;
   smsUrl: string | null;
+  gpsFetching: boolean;
 }

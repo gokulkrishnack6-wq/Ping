@@ -1,0 +1,18 @@
+{
+  "name": "Ping — Acoustic Emergency SOS",
+  "short_name": "Ping",
+  "description": "Open-screen, hands-free acoustic SOS trigger that detects three sharp claps and prepares an emergency alert with live GPS location.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0A0A0C",
+  "theme_color": "#0A0A0C",
+  "icons": [
+    {
+      "src": "/ping-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

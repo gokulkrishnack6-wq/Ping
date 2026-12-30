@@ -94,7 +94,7 @@ export default function SosSentScreen({
               </div>
               <span
                 className={`inline-flex items-center gap-1.5 px-gutter-sm py-gutter-xs rounded-full font-mono text-mono-sm shrink-0 ${
-                  dispatch.webhookStatus === 'sent'
+                  dispatch.webhookStatus === 'accepted'
                     ? 'bg-primary-container text-on-primary-container border border-primary'
                     : dispatch.webhookStatus === 'failed'
                     ? 'bg-error-container text-on-error-container border border-error'
@@ -104,15 +104,15 @@ export default function SosSentScreen({
                 {dispatch.webhookStatus === 'sending' && (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 )}
-                {dispatch.webhookStatus === 'sent' && (
+                {dispatch.webhookStatus === 'accepted' && (
                   <CheckCircle2 className="w-3.5 h-3.5" />
                 )}
                 {dispatch.webhookStatus === 'failed' && (
                   <XCircle className="w-3.5 h-3.5" />
                 )}
                 <span>
-                  {dispatch.webhookStatus === 'sent'
-                    ? 'Sent'
+                  {dispatch.webhookStatus === 'accepted'
+                    ? 'Accepted'
                     : dispatch.webhookStatus === 'failed'
                     ? 'Failed'
                     : 'Sending'}
@@ -176,8 +176,10 @@ export default function SosSentScreen({
                 </a>
               </>
             ) : (
-              <p className="font-body text-body-md text-secondary">
-                Location unavailable — GPS permission was denied or fix was still pending.
+              <p className="font-mono text-mono-sm text-secondary">
+                {dispatch.gpsFetching
+                  ? 'RETRIEVING LOCATION…'
+                  : 'LOCATION UNAVAILABLE — GPS denied, timed out, or pending.'}
               </p>
             )}
           </article>
@@ -193,7 +195,7 @@ export default function SosSentScreen({
               >
                 <MessageCircle className="w-5 h-5 text-primary" aria-hidden="true" />
                 <span>
-                  Send via WhatsApp
+                  Open WhatsApp Alert
                   {payload.contactName ? ` (${payload.contactName})` : ''}
                 </span>
               </a>
@@ -205,9 +207,12 @@ export default function SosSentScreen({
                 className="w-full inline-flex items-center justify-center gap-gutter-sm min-h-[56px] px-gutter-md py-gutter-sm rounded-md bg-surface-container border border-outline text-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-surface-container-high active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-on-surface"
               >
                 <MessageSquare className="w-5 h-5 text-secondary" aria-hidden="true" />
-                <span>Send via SMS</span>
+                <span>Open SMS Alert</span>
               </a>
             )}
+            <p className="font-body text-mono-sm text-on-surface-variant text-center">
+              Message prepared — tap above to open your messaging app and confirm send.
+            </p>
           </div>
 
           {/* Collapsible JSON Payload Preview */}
