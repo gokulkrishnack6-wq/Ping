@@ -4,42 +4,56 @@ export default {
   theme: {
     extend: {
       colors: {
-        canvas: '#F7F9F8',
-        backdrop: '#EEF2F0',
-        surface: '#FFFFFF',
-        border: '#E4EBE7',
-        tint: '#EDF6F2',
-        'tint-soft': '#E9F5F0',
+        canvas: '#011425',
+        backdrop: '#011425',
+        surface: '#062B3A',
+        border: 'rgba(184, 213, 223, 0.16)',
+        tint: '#1F4959',
+        'tint-soft': 'rgba(31, 73, 89, 0.65)',
+        navy: {
+          midnight: '#011425',
+          deep: '#062B3A',
+        },
+        teal: {
+          deep: '#062B3A',
+          ocean: '#1F4959',
+          muted: '#5C7C89',
+        },
+        ice: {
+          DEFAULT: '#B8D5DF',
+        },
         emerald: {
-          brand: '#0E6F4E',
-          'brand-hover': '#0B5A3F',
-          wave: '#10B981',
+          brand: '#B8D5DF',
+          'brand-hover': '#FFFFFF',
+          wave: '#34D399',
         },
         ink: {
-          DEFAULT: '#111815',
-          muted: '#5B6B64',
-          subtle: '#6B7A73',
+          DEFAULT: '#FFFFFF',
+          muted: 'rgba(184, 213, 223, 0.78)',
+          subtle: '#5C7C89',
         },
         amber: {
-          clap: '#D97706',
+          clap: '#F59E0B',
         },
         crimson: {
-          alert: '#DC2626',
-          soft: '#FEF2F2',
-          border: '#FECACA',
+          alert: '#F87171',
+          soft: 'rgba(220, 38, 38, 0.18)',
+          border: 'rgba(248, 113, 113, 0.38)',
         },
       },
       fontFamily: {
         sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
       },
       boxShadow: {
-        card: '0 1px 3px rgba(15, 23, 20, 0.04)',
-        frame: '0 12px 40px rgba(15, 23, 20, 0.08)',
+        card: '0 8px 24px rgba(1, 20, 37, 0.42), inset 0 1px 0 rgba(184, 213, 223, 0.14)',
+        frame: '0 24px 64px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(184, 213, 223, 0.14)',
+        sos: '0 0 38px rgba(184, 213, 223, 0.38), 0 14px 34px rgba(1, 20, 37, 0.7), inset 0 2px 6px rgba(255, 255, 255, 0.92)',
+        'sos-idle': '0 0 24px rgba(184, 213, 223, 0.22), 0 12px 28px rgba(1, 20, 37, 0.65), inset 0 1px 4px rgba(255, 255, 255, 0.75)',
       },
       keyframes: {
         'ring-pulse-light': {
-          '0%, 100%': { transform: 'scale(1)', opacity: '0.55' },
-          '50%': { transform: 'scale(1.06)', opacity: '0.2' },
+          '0%, 100%': { transform: 'scale(1)', opacity: '0.72' },
+          '50%': { transform: 'scale(1.06)', opacity: '0.28' },
         },
       },
       animation: {

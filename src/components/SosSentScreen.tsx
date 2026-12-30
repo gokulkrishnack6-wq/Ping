@@ -19,28 +19,28 @@ function getStatusPill(status: ChannelDispatchState['status']) {
     case 'delivered':
       return {
         label: 'Delivered',
-        cls: 'bg-tint-soft text-[#0E6F4E] border border-[#C6E6D7]',
+        cls: 'bg-[#1F4959]/80 text-[#34D399] border border-[#34D399]/35',
       };
     case 'accepted':
       return {
         label: 'Accepted',
-        cls: 'bg-tint-soft text-[#0E6F4E] border border-[#C6E6D7]',
+        cls: 'bg-[#1F4959]/80 text-[#34D399] border border-[#34D399]/35',
       };
     case 'pending':
       return {
         label: 'Sending',
-        cls: 'bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]',
+        cls: 'bg-[#F59E0B]/20 text-[#FCD34D] border border-[#F59E0B]/40',
       };
     case 'failed':
       return {
         label: 'Failed',
-        cls: 'bg-crimson-soft text-[#DC2626] border border-crimson-border',
+        cls: 'bg-crimson-soft text-[#FCA5A5] border border-crimson-border',
       };
     case 'not_configured':
     default:
       return {
         label: 'Prepared',
-        cls: 'bg-[#F1F5F3] text-ink-muted border border-border',
+        cls: 'bg-[#011425]/55 text-[#B8D5DF] border border-[#5C7C89]/40',
       };
   }
 }
@@ -67,26 +67,26 @@ export default function SosSentScreen({
     dispatch.telegram.status === 'accepted'
       ? {
           label: 'Sent',
-          cls: 'bg-tint-soft text-[#0E6F4E] border border-[#C6E6D7]',
+          cls: 'bg-[#1F4959]/80 text-[#34D399] border border-[#34D399]/35',
         }
       : dispatch.telegram.status === 'pending'
       ? {
           label: 'Sending...',
-          cls: 'bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]',
+          cls: 'bg-[#F59E0B]/20 text-[#FCD34D] border border-[#F59E0B]/40',
         }
       : {
           label: 'Failed',
-          cls: 'bg-crimson-soft text-[#DC2626] border border-crimson-border',
+          cls: 'bg-crimson-soft text-[#FCA5A5] border border-crimson-border',
         };
 
   return (
     <div
-      className="fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] overflow-hidden w-full bg-backdrop flex items-center justify-center"
+      className="fixed inset-0 z-50 h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center"
       role="alert"
     >
-      <main className="h-full w-full max-w-[420px] mx-auto bg-canvas sm:shadow-frame sm:border-x sm:border-border px-5 py-5 flex flex-col justify-between gap-3">
+      <main className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-[#B8D5DF]/15 px-5 py-5 flex flex-col justify-between gap-3">
         {/* Top Crimson Left-Accent Header Card */}
-        <header className="safety-card rounded-2xl border-l-4 border-l-[#DC2626] px-4 py-3.5 shrink-0">
+        <header className="safety-card rounded-2xl border-l-4 border-l-[#EF4444] px-4 py-3.5 shrink-0">
           <div className="flex items-start justify-between gap-2">
             <div>
               <h1 className="text-[22px] font-extrabold tracking-tight text-ink leading-tight">
@@ -96,7 +96,7 @@ export default function SosSentScreen({
                 {formattedTime}
               </p>
             </div>
-            <span className="px-2.5 py-1 rounded-full bg-crimson-soft border border-crimson-border text-[#DC2626] text-[11px] font-bold uppercase tracking-wide shrink-0">
+            <span className="px-2.5 py-1 rounded-full bg-crimson-soft border border-crimson-border text-[#FCA5A5] text-[11px] font-bold uppercase tracking-wide shrink-0">
               Active
             </span>
           </div>
@@ -116,11 +116,11 @@ export default function SosSentScreen({
           <article className="safety-card rounded-2xl p-4 flex flex-col gap-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted">
-                <MapPin className="w-3.5 h-3.5 text-[#0E6F4E]" aria-hidden="true" />
+                <MapPin className="w-3.5 h-3.5 text-[#B8D5DF]" aria-hidden="true" />
                 Location
               </span>
               {payload.accuracy !== null && (
-                <span className="px-2 py-0.5 rounded-full bg-tint-soft text-[#0E6F4E] text-[11px] font-semibold tabular-nums">
+                <span className="px-2 py-0.5 rounded-full bg-[#1F4959]/80 border border-[#34D399]/30 text-[#34D399] text-[11px] font-semibold tabular-nums">
                   ±{payload.accuracy}m
                 </span>
               )}
@@ -135,7 +135,7 @@ export default function SosSentScreen({
                   href={payload.mapsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="w-full h-11 rounded-xl bg-tint-soft hover:bg-[#DCEEE5] border border-[#CBE6D9] text-[#0E6F4E] text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="w-full h-11 rounded-xl bg-[#1F4959]/75 hover:bg-[#5C7C89]/65 border border-[#B8D5DF]/30 text-[#FFFFFF] text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <span>Open in Google Maps</span>
                   <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
@@ -155,7 +155,7 @@ export default function SosSentScreen({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <Send
-                  className="w-4 h-4 text-[#0E6F4E] shrink-0"
+                  className="w-4 h-4 text-[#B8D5DF] shrink-0"
                   aria-hidden="true"
                 />
                 <span className="text-[14px] font-semibold text-ink truncate">
@@ -178,7 +178,7 @@ export default function SosSentScreen({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <MessageCircle
-                  className="w-4 h-4 text-[#0E6F4E] shrink-0"
+                  className="w-4 h-4 text-[#B8D5DF] shrink-0"
                   aria-hidden="true"
                 />
                 <span className="text-[14px] font-semibold text-ink truncate">
@@ -199,7 +199,7 @@ export default function SosSentScreen({
                 href={dispatch.whatsappUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full h-11 rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full h-11 rounded-xl ping-btn-primary text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <span>Send WhatsApp</span>
               </a>
@@ -211,7 +211,7 @@ export default function SosSentScreen({
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <MessageSquare
-                  className="w-4 h-4 text-[#0E6F4E] shrink-0"
+                  className="w-4 h-4 text-[#B8D5DF] shrink-0"
                   aria-hidden="true"
                 />
                 <span className="text-[14px] font-semibold text-ink">SMS</span>
@@ -230,7 +230,7 @@ export default function SosSentScreen({
             {dispatch.smsUrl && (
               <a
                 href={dispatch.smsUrl}
-                className="w-full h-11 rounded-xl bg-white hover:bg-tint-soft border border-[#0E6F4E] text-[#0E6F4E] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                className="w-full h-11 rounded-xl bg-[#1F4959]/60 hover:bg-[#1F4959]/90 border border-[#B8D5DF]/40 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
               >
                 <span>Send SMS</span>
               </a>
@@ -257,7 +257,7 @@ export default function SosSentScreen({
           <button
             type="button"
             onClick={onResetToArmed}
-            className="w-full min-h-[50px] rounded-xl bg-white hover:bg-[#F1F5F3] border border-border text-ink text-[14.5px] font-semibold transition-colors"
+            className="w-full min-h-[50px] rounded-xl bg-[#011425]/55 hover:bg-[#1F4959]/60 border border-[#B8D5DF]/20 text-white text-[14.5px] font-semibold transition-colors"
           >
             Back to Dashboard
           </button>

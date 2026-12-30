@@ -1,8 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
-  <rect width="192" height="192" rx="44" fill="#0A0A0C"/>
-  <circle cx="96" cy="96" r="70" stroke="#10B981" stroke-opacity="0.3" stroke-width="4"/>
-  <circle cx="96" cy="96" r="50" fill="#003824" stroke="#10B981" stroke-width="5"/>
-  <rect x="82" y="64" width="28" height="44" rx="14" fill="#10B981"/>
-  <path d="M70 98c0 14.36 11.64 26 26 26s26-11.64 26-26" stroke="#10B981" stroke-width="6" stroke-linecap="round"/>
-  <path d="M96 124v14M84 138h24" stroke="#10B981" stroke-width="6" stroke-linecap="round"/>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="192" y2="192" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#062B3A"/>
+      <stop offset="100%" stop-color="#011425"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="26" y1="26" x2="166" y2="166" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#B8D5DF"/>
+      <stop offset="100%" stop-color="#5C7C89"/>
+    </linearGradient>
+    <radialGradient id="core" cx="38%" cy="32%" r="70%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#B8D5DF"/>
+    </radialGradient>
+  </defs>
+  <rect width="192" height="192" rx="44" fill="url(#bg)"/>
+  <circle cx="96" cy="96" r="70" stroke="#5C7C89" stroke-opacity="0.45" stroke-width="4"/>
+  <circle cx="96" cy="96" r="50" fill="url(#core)" stroke="url(#ring)" stroke-width="4"/>
+  <rect x="82" y="64" width="28" height="44" rx="14" fill="#011425"/>
+  <path d="M70 98c0 14.36 11.64 26 26 26s26-11.64 26-26" stroke="#011425" stroke-width="6" stroke-linecap="round"/>
+  <path d="M96 124v14M84 138h24" stroke="#011425" stroke-width="6" stroke-linecap="round"/>
 </svg>
