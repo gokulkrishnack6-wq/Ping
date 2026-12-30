@@ -9,7 +9,7 @@ interface VisualizerProps {
   isListening: boolean;
 }
 
-const DISPLAY_BARS = 28;
+const DISPLAY_BARS = 22;
 
 export default function Visualizer({
   waveformRef,
@@ -32,7 +32,7 @@ export default function Visualizer({
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const width = Math.max(120, Math.floor(rect.width));
-      const height = Math.max(64, Math.floor(rect.height));
+      const height = Math.max(48, Math.floor(rect.height));
 
       if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
         canvas.width = width * dpr;
@@ -44,12 +44,11 @@ export default function Visualizer({
 
       const bars = waveformRef.current;
       const srcLen = bars.length;
-      const gap = Math.max(3, Math.floor((width * 0.22) / DISPLAY_BARS));
+      const gap = Math.max(4, Math.floor((width * 0.25) / DISPLAY_BARS));
       const barWidth = Math.max(4, (width - gap * (DISPLAY_BARS - 1)) / DISPLAY_BARS);
       const midY = height / 2;
-      const maxHalfHeight = (height - 8) / 2;
+      const maxHalfHeight = (height - 6) / 2;
 
-      // Downsample live waveform buffer to Stitch-style bold pill bars
       for (let i = 0; i < DISPLAY_BARS; i++) {
         const start = Math.floor((i * srcLen) / DISPLAY_BARS);
         const end = Math.max(start + 1, Math.floor(((i + 1) * srcLen) / DISPLAY_BARS));
@@ -58,43 +57,42 @@ export default function Visualizer({
           if (bars[j] > peak) peak = bars[j];
         }
 
-        const value = isListening ? Math.min(1, peak) : 0.08 + 0.04 * Math.sin(i * 0.7);
-        const barH = Math.max(8, value * maxHalfHeight * 2);
+        const value = isListening
+          ? Math.min(1, peak)
+          : 0.14 + 0.08 * Math.sin(i * 0.8);
+        const barH = Math.max(6, value * maxHalfHeight * 2);
         const x = i * (barWidth + gap);
         const y = midY - barH / 2;
-
         const crosses = isListening && value >= threshold;
 
         if (phase === 'countdown' || phase === 'sent') {
-          ctx.fillStyle = crosses ? '#EF4444' : 'rgba(239, 68, 68, 0.45)';
+          ctx.fillStyle = crosses ? '#EF4444' : 'rgba(239, 68, 68, 0.4)';
         } else if (!isListening) {
-          ctx.fillStyle = 'rgba(172, 170, 176, 0.25)';
+          ctx.fillStyle = 'rgba(154, 166, 160, 0.22)';
         } else if (crosses) {
           ctx.fillStyle = '#F59E0B';
         } else if (spikeCount > 0) {
-          ctx.fillStyle = `rgba(16, 185, 129, ${(0.45 + value * 0.4).toFixed(2)})`;
+          ctx.fillStyle = `rgba(16, 185, 129, ${(0.45 + value * 0.45).toFixed(2)})`;
         } else {
-          ctx.fillStyle = `rgba(16, 185, 129, ${(0.38 + value * 0.55).toFixed(2)})`;
+          ctx.fillStyle = `rgba(16, 185, 129, ${(0.38 + value * 0.6).toFixed(2)})`;
         }
 
         ctx.beginPath();
-        const radius = Math.min(barWidth / 2, 999);
-        ctx.roundRect(x, y, barWidth, barH, radius);
+        ctx.roundRect(x, y, barWidth, barH, Math.min(barWidth / 2, 999));
         ctx.fill();
       }
 
-      // Dashed horizontal sensitivity threshold line (matches Stitch top-aligned threshold guide)
+      // Dashed threshold line
       const thresholdY = Math.max(
-        6,
-        Math.min(height - 6, midY - threshold * maxHalfHeight)
+        4,
+        Math.min(height - 4, midY - threshold * maxHalfHeight)
       );
       ctx.save();
-      ctx.setLineDash([6, 5]);
-      ctx.strokeStyle =
-        phase === 'countdown' || phase === 'sent'
-          ? 'rgba(239, 68, 68, 0.85)'
-          : 'rgba(245, 158, 11, 0.8)';
-      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = isListening
+        ? 'rgba(245, 158, 11, 0.72)'
+        : 'rgba(154, 166, 160, 0.35)';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(0, thresholdY);
       ctx.lineTo(width, thresholdY);
@@ -109,15 +107,8 @@ export default function Visualizer({
   }, [isListening, phase, spikeCount, threshold, waveformRef]);
 
   return (
-    <div className="relative h-20 w-full px-1">
+    <div className="h-14 w-full px-1">
       <canvas ref={canvasRef} className="w-full h-full block" />
-      {!isListening && (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <span className="font-mono text-mono-sm text-on-surface-variant bg-surface-container/90 px-3 py-1 rounded-full border border-outline">
-            MIC IDLE
-          </span>
-        </div>
-      )}
     </div>
   );
 }
