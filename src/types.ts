@@ -58,6 +58,7 @@ export interface SosPayload {
   lat: number | null;
   lng: number | null;
   accuracy: number | null;
+  batteryPercent?: number | null;
   mapsUrl: string | null;
   locationTimestamp: string | null;
   timestamp: string;

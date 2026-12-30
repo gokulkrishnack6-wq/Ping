@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AudioWaveform, Mic, MicOff, Square, User } from 'lucide-react';
+import { AudioWaveform, BatteryLow, Mic, MicOff, Square, User, X } from 'lucide-react';
 import ActivityView from './components/ActivityView';
 import BottomNav, { MainTab } from './components/BottomNav';
 import CountdownOverlay from './components/CountdownOverlay';
@@ -48,6 +48,17 @@ import {
   saveSettings,
   shouldShowOnboarding,
 } from './utils/storage';
+import {
+  BatterySnapshot,
+  getBatterySnapshot,
+  hasSentLowBatteryAlert,
+  loadLowBatterySettings,
+  LowBatterySettings,
+  markLowBatteryAlertSent,
+  resetLowBatteryAlertCooldown,
+  saveLowBatterySettings,
+  subscribeBattery,
+} from './utils/batteryMonitor';
 
 type SetupStep = 'welcome' | 'profile' | 'done';
 
@@ -56,6 +67,14 @@ export default function App() {
   const [contacts, setContacts] = useState<EmergencyContact[]>(() =>
     loadContacts()
   );
+  const [lowBatterySettings, setLowBatterySettings] =
+    useState<LowBatterySettings>(() => loadLowBatterySettings());
+  const [battery, setBattery] = useState<BatterySnapshot>({
+    supported: false,
+    percent: null,
+    charging: false,
+  });
+  const [lowBatteryBanner, setLowBatteryBanner] = useState<string | null>(null);
   const [setupStep, setSetupStep] = useState<SetupStep>(() =>
     shouldShowOnboarding(loadSettings()) ? 'welcome' : 'done'
   );
@@ -148,6 +167,11 @@ export default function App() {
     [settings, updateSettings]
   );
 
+  const updateLowBatterySettings = useCallback((next: LowBatterySettings) => {
+    setLowBatterySettings(next);
+    saveLowBatterySettings(next);
+  }, []);
+
   const wakeLock = useWakeLock();
   const geo = useGeolocation(phase === 'armed' || phase === 'countdown', {
     onFix: (loc) => {
@@ -178,11 +202,13 @@ export default function App() {
     setPinModalAction(null);
 
     const eventId = createSosEventId();
+    const batterySnap = await getBatterySnapshot();
     const initialPayload = buildSosPayload(
       settings,
       geo.location,
       eventId,
-      contacts
+      contacts,
+      batterySnap.percent
     );
     const initialWa = buildWhatsAppUrl(initialPayload);
     const initialSms = buildSmsUrl(initialPayload);
@@ -209,7 +235,13 @@ export default function App() {
     const freshLoc = await geo.getFreshLocation(3500);
     if (cancelledRef.current) return;
 
-    const finalPayload = buildSosPayload(settings, freshLoc, eventId, contacts);
+    const finalPayload = buildSosPayload(
+      settings,
+      freshLoc,
+      eventId,
+      contacts,
+      batterySnap.percent
+    );
     const whatsappUrl = buildWhatsAppUrl(finalPayload);
     const smsUrl = buildSmsUrl(finalPayload);
 
@@ -355,6 +387,63 @@ export default function App() {
     settings.alarmSoundEnabled,
     settings.vibrationEnabled,
     settings.stealthCountdown,
+  ]);
+
+  useEffect(() => {
+    return subscribeBattery((snapshot) => {
+      setBattery(snapshot);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!battery.supported || battery.percent === null) return;
+
+    // Reset cooldown when plugged in or charged comfortably above threshold
+    if (battery.charging || battery.percent > lowBatterySettings.threshold + 5) {
+      if (hasSentLowBatteryAlert()) {
+        resetLowBatteryAlertCooldown();
+      }
+      return;
+    }
+
+    if (
+      lowBatterySettings.enabled &&
+      !battery.charging &&
+      battery.percent <= lowBatterySettings.threshold &&
+      !hasSentLowBatteryAlert()
+    ) {
+      markLowBatteryAlertSent();
+      const pct = battery.percent;
+      setLowBatteryBanner(
+        `Battery at ${pct}% — sending last-known location to your emergency contacts`
+      );
+      appendLog(`Low-battery auto-alert triggered (${pct}%)`, 'amber');
+
+      void (async () => {
+        const loc = await geo.getFreshLocation(3500);
+        const mapsLine = loc?.mapsUrl || 'LOCATION UNAVAILABLE';
+        const userLabel = settings.userName.trim() || 'Ping user';
+        const message = `⚠️ LOW BATTERY ALERT (${pct}%) — ${userLabel}'s phone is about to turn off. Last known location: ${mapsLine}`;
+
+        const payload = buildSosPayload(
+          { ...settings, messageTemplate: message },
+          loc,
+          createSosEventId(),
+          contacts,
+          pct
+        );
+        await dispatchViaSosApi(payload);
+        appendLog(`Low-battery alert sent (${pct}%)`, 'amber');
+      })();
+    }
+  }, [
+    appendLog,
+    battery,
+    contacts,
+    geo,
+    lowBatterySettings.enabled,
+    lowBatterySettings.threshold,
+    settings,
   ]);
 
   useEffect(() => {
@@ -598,6 +687,29 @@ export default function App() {
 
             {/* Inner Content: Zero-Scroll Compact Rhythm */}
             <main className="flex-1 min-h-0 px-4 py-3 flex flex-col justify-between gap-2.5">
+              {lowBatteryBanner && (
+                <div
+                  role="alert"
+                  className="shrink-0 rounded-xl bg-[#FEF3C7] border border-[#F59E0B] px-3 py-2 flex items-start justify-between gap-2 text-[11.5px] font-medium text-[#92400E]"
+                >
+                  <span className="inline-flex items-start gap-1.5 leading-snug">
+                    <BatteryLow
+                      className="w-4 h-4 shrink-0 mt-0.5 text-[#D97706]"
+                      aria-hidden="true"
+                    />
+                    <span>{lowBatteryBanner}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLowBatteryBanner(null)}
+                    aria-label="Dismiss low battery warning"
+                    className="p-0.5 text-[#92400E]/80 hover:text-[#92400E] shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+
               {/* 2. Hero Listening Zone */}
               <section
                 className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-3"
@@ -847,10 +959,13 @@ export default function App() {
           <SettingsView
             settings={settings}
             contacts={contacts}
+            battery={battery}
+            lowBatterySettings={lowBatterySettings}
             micStatus={audio.micStatus}
             geoStatus={geo.status}
             onChange={updateSettings}
             onContactsChange={updateContacts}
+            onLowBatteryChange={updateLowBatterySettings}
             onEditProfile={() => setEditingProfile(true)}
             onSimulateTrigger={handleSimulateTrigger}
           />

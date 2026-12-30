@@ -54,7 +54,8 @@ export function buildSosPayload(
   settings: PingSettings,
   location: GeoLocationData | null,
   eventId: string = createSosEventId(),
-  contacts: EmergencyContact[] = []
+  contacts: EmergencyContact[] = [],
+  batteryPercent: number | null = null
 ): SosPayload {
   const baseMessage =
     settings.messageTemplate.trim() ||
@@ -73,6 +74,7 @@ export function buildSosPayload(
     lat: location ? Number(location.lat.toFixed(6)) : null,
     lng: location ? Number(location.lng.toFixed(6)) : null,
     accuracy: location ? Math.round(location.accuracy) : null,
+    batteryPercent,
     mapsUrl,
     locationTimestamp: location
       ? new Date(location.updatedAt).toISOString()
@@ -105,6 +107,12 @@ export function formatAlertText(payload: SosPayload): string {
 
   if (payload.userPhone) {
     lines.push(`User phone: ${payload.userPhone}`);
+  }
+  if (
+    typeof payload.batteryPercent === 'number' &&
+    Number.isFinite(payload.batteryPercent)
+  ) {
+    lines.push(`Battery: ${Math.round(payload.batteryPercent)}%`);
   }
 
   if (

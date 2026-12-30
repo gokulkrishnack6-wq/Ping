@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Fingerprint, Lock, Plus, Trash2, Zap } from 'lucide-react';
+import {
+  BatteryLow,
+  Fingerprint,
+  Lock,
+  Plus,
+  Trash2,
+  Zap,
+} from 'lucide-react';
 import {
   AlertChannel,
   EmergencyContact,
@@ -8,6 +15,11 @@ import {
   PatternMode,
   PingSettings,
 } from '../types';
+import {
+  BatterySnapshot,
+  LowBatterySettings,
+  LowBatteryThreshold,
+} from '../utils/batteryMonitor';
 import { normalizePhone } from '../utils/dispatch';
 import {
   getLockMode,
@@ -22,10 +34,13 @@ import {
 interface SettingsViewProps {
   settings: PingSettings;
   contacts: EmergencyContact[];
+  battery: BatterySnapshot;
+  lowBatterySettings: LowBatterySettings;
   micStatus: MicStatus;
   geoStatus: GeoStatus;
   onChange: (next: PingSettings) => void;
   onContactsChange: (next: EmergencyContact[]) => void;
+  onLowBatteryChange: (next: LowBatterySettings) => void;
   onEditProfile: () => void;
   onSimulateTrigger: () => void;
 }
@@ -73,10 +88,13 @@ function Toggle({
 export default function SettingsView({
   settings,
   contacts,
+  battery,
+  lowBatterySettings,
   micStatus,
   geoStatus,
   onChange,
   onContactsChange,
+  onLowBatteryChange,
   onEditProfile,
   onSimulateTrigger,
 }: SettingsViewProps) {
@@ -521,6 +539,79 @@ export default function SettingsView({
                 placeholder="https://discord.com/api/webhooks/..."
                 className="w-full h-10 px-3 rounded-xl bg-canvas border border-border text-[12.5px] text-ink placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
               />
+            </div>
+          </div>
+        </section>
+
+        {/* Low-Battery Alert */}
+        <section className="flex flex-col gap-1.5">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
+            Low-Battery Alert
+          </h2>
+          <div className="safety-card rounded-2xl divide-y divide-border">
+            <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-medium text-ink inline-flex items-center gap-1.5">
+                  <BatteryLow className="w-4 h-4 text-[#D97706] shrink-0" aria-hidden="true" />
+                  <span>Auto-send last location</span>
+                </div>
+                <div className="text-[11.5px] text-ink-muted">
+                  Send when battery is low
+                </div>
+              </div>
+              <Toggle
+                checked={lowBatterySettings.enabled}
+                label="Auto-send last location when battery is low"
+                onToggle={() =>
+                  onLowBatteryChange({
+                    ...lowBatterySettings,
+                    enabled: !lowBatterySettings.enabled,
+                  })
+                }
+              />
+            </div>
+
+            <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+              <span className="text-[13px] font-medium text-ink">
+                Threshold
+              </span>
+              <div className="inline-flex p-0.5 rounded-lg bg-canvas border border-border">
+                {([15, 10, 5] as LowBatteryThreshold[]).map((pct) => {
+                  const active = lowBatterySettings.threshold === pct;
+                  return (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() =>
+                        onLowBatteryChange({
+                          ...lowBatterySettings,
+                          threshold: pct,
+                        })
+                      }
+                      className={`min-w-[44px] h-8 px-2.5 rounded-md text-[12px] font-semibold tabular-nums transition-colors ${
+                        active ? 'bg-[#0E6F4E] text-white' : 'text-ink-muted'
+                      }`}
+                    >
+                      {pct}%
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="px-3.5 py-2.5 text-[12px] text-ink-muted flex items-center justify-between gap-2">
+              {battery.supported && battery.percent !== null ? (
+                <>
+                  <span>Current battery</span>
+                  <span className="font-semibold text-ink tabular-nums">
+                    {battery.percent}%{battery.charging ? ' · Charging' : ''}
+                  </span>
+                </>
+              ) : (
+                <span className="text-[11.5px]">
+                  Not supported on this browser (use Chrome on Android)
+                </span>
+              )}
             </div>
           </div>
         </section>
