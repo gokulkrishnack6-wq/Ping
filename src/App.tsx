@@ -23,6 +23,8 @@ import {
   buildSmsUrl,
   buildSosPayload,
   buildWhatsAppUrl,
+  createSosEventId,
+  dispatchViaBackend,
   sendWebhookAlert,
 } from './utils/dispatch';
 import {
@@ -53,11 +55,15 @@ export default function App() {
   );
   const [sentPayload, setSentPayload] = useState<SosPayload | null>(null);
   const [dispatchState, setDispatchState] = useState<DispatchState>({
+    whatsapp: { status: 'pending', detail: 'Waiting for SOS trigger' },
+    sms: { status: 'pending', detail: 'Waiting for SOS trigger' },
     webhookStatus: 'idle',
     webhookDetail: 'Not configured',
     whatsappUrl: null,
     smsUrl: null,
     gpsFetching: false,
+    dispatchedAt: null,
+    duplicatePrevented: false,
   });
 
   const countdownTimerRef = useRef<number | null>(null);
@@ -126,14 +132,18 @@ export default function App() {
     stopAlarm();
     clearCountdownTimer();
 
+    const eventId = createSosEventId();
+
     // Show SOS screen immediately with best known GPS so UI never hangs
-    const initialPayload = buildSosPayload(settings, geo.location);
+    const initialPayload = buildSosPayload(settings, geo.location, eventId);
     const initialWa = buildWhatsAppUrl(initialPayload);
     const initialSms = buildSmsUrl(initialPayload);
 
     setSentPayload(initialPayload);
     setPhase('sent');
     setDispatchState({
+      whatsapp: { status: 'pending', detail: 'Preparing automatic dispatch…' },
+      sms: { status: 'pending', detail: 'Preparing automatic dispatch…' },
       webhookStatus: settings.webhookUrl.trim() ? 'sending' : 'idle',
       webhookDetail: settings.webhookUrl.trim()
         ? 'Waiting for GPS fix...'
@@ -141,51 +151,81 @@ export default function App() {
       whatsappUrl: initialWa,
       smsUrl: initialSms,
       gpsFetching: !geo.location,
+      dispatchedAt: null,
+      duplicatePrevented: false,
     });
-    appendLog('SOS dispatch initiated', 'red');
+    appendLog(`SOS dispatch initiated (${eventId.slice(0, 8)})`, 'red');
 
     // Bounded non-blocking GPS refresh (max 3.5s)
     const freshLoc = await geo.getFreshLocation(3500);
     if (cancelledRef.current) return;
 
-    const finalPayload = buildSosPayload(settings, freshLoc);
+    const finalPayload = buildSosPayload(settings, freshLoc, eventId);
     const whatsappUrl = buildWhatsAppUrl(finalPayload);
     const smsUrl = buildSmsUrl(finalPayload);
 
     setSentPayload(finalPayload);
+    setDispatchState((prev) => ({
+      ...prev,
+      whatsapp: {
+        status: 'pending',
+        detail: 'Sending via WhatsApp Cloud API…',
+      },
+      sms: {
+        status: 'pending',
+        detail: 'Sending via SMS Gateway…',
+      },
+      whatsappUrl,
+      smsUrl,
+      gpsFetching: false,
+    }));
 
-    if (settings.webhookUrl.trim()) {
-      setDispatchState({
-        webhookStatus: 'sending',
-        webhookDetail: 'Posting alert JSON to webhook...',
-        whatsappUrl,
-        smsUrl,
-        gpsFetching: false,
-      });
-      const result = await sendWebhookAlert(settings.webhookUrl, finalPayload);
-      if (cancelledRef.current) return;
+    // Run automatic backend dispatch (WhatsApp + SMS independently) and optional webhook in parallel
+    const backendPromise = dispatchViaBackend(finalPayload);
+    const webhookPromise = settings.webhookUrl.trim()
+      ? sendWebhookAlert(settings.webhookUrl, finalPayload)
+      : Promise.resolve(null);
 
-      setDispatchState({
-        webhookStatus: result.ok ? 'accepted' : 'failed',
-        webhookDetail: result.detail,
-        whatsappUrl,
-        smsUrl,
-        gpsFetching: false,
-      });
+    const [backendResult, webhookResult] = await Promise.all([
+      backendPromise,
+      webhookPromise,
+    ]);
+    if (cancelledRef.current) return;
+
+    setDispatchState({
+      whatsapp: backendResult.whatsapp,
+      sms: backendResult.sms,
+      webhookStatus: webhookResult
+        ? webhookResult.ok
+          ? 'accepted'
+          : 'failed'
+        : 'idle',
+      webhookDetail: webhookResult
+        ? webhookResult.detail
+        : 'No webhook URL configured',
+      whatsappUrl,
+      smsUrl,
+      gpsFetching: false,
+      dispatchedAt: backendResult.dispatchedAt || new Date().toISOString(),
+      duplicatePrevented: backendResult.duplicate,
+    });
+
+    appendLog(
+      `WhatsApp: ${backendResult.whatsapp.status} (${backendResult.whatsapp.detail})`,
+      backendResult.whatsapp.status === 'accepted' ? 'emerald' : 'amber'
+    );
+    appendLog(
+      `SMS: ${backendResult.sms.status} (${backendResult.sms.detail})`,
+      backendResult.sms.status === 'accepted' ? 'emerald' : 'amber'
+    );
+
+    if (webhookResult) {
       appendLog(
-        result.ok
-          ? `Webhook request accepted (${result.detail})`
-          : `Webhook failed (${result.detail})`,
-        result.ok ? 'emerald' : 'red'
+        webhookResult.ok
+          ? `Webhook request accepted (${webhookResult.detail})`
+          : `Webhook failed (${webhookResult.detail})`,
+        webhookResult.ok ? 'emerald' : 'red'
       );
-    } else {
-      setDispatchState({
-        webhookStatus: 'idle',
-        webhookDetail: 'No webhook URL configured',
-        whatsappUrl,
-        smsUrl,
-        gpsFetching: false,
-      });
     }
   }, [appendLog, clearCountdownTimer, geo, settings]);
 

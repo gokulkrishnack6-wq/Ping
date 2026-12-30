@@ -1,4 +1,16 @@
-import { GeoLocationData, PingSettings, SosPayload } from '../types';
+import {
+  ChannelDispatchState,
+  GeoLocationData,
+  PingSettings,
+  SosPayload,
+} from '../types';
+
+export function createSosEventId(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `sos-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
 
 /**
  * Normalizes a phone number with Indian +91 default for bare 10-digit numbers.
@@ -38,16 +50,18 @@ export function normalizePhone(phone: string): {
 
 export function buildSosPayload(
   settings: PingSettings,
-  location: GeoLocationData | null
+  location: GeoLocationData | null,
+  eventId: string = createSosEventId()
 ): SosPayload {
   const baseMessage =
     settings.messageTemplate.trim() ||
-    'The user may need immediate assistance.';
+    'EMERGENCY! I need immediate help.';
 
   const timestamp = new Date().toISOString();
   const mapsUrl = location ? location.mapsUrl : null;
 
   return {
+    eventId,
     message: baseMessage,
     userName: settings.userName.trim(),
     userPhone: settings.userPhone.trim(),
@@ -78,36 +92,118 @@ export function formatAlertText(payload: SosPayload): string {
   const timeLine = new Date(payload.timestamp).toLocaleString();
 
   const lines = [
-    '🚨 EMERGENCY SOS ALERT 🚨',
+    'EMERGENCY! I need immediate help.',
     '',
-    `An emergency has been detected by Ping for ${userLabel}.`,
+    `Alert triggered via Ping for ${userLabel}.`,
   ];
 
   if (payload.userPhone) {
     lines.push(`User phone: ${payload.userPhone}`);
   }
 
+  if (
+    payload.message &&
+    payload.message.trim() !== 'EMERGENCY! I need immediate help.'
+  ) {
+    lines.push('', payload.message.trim());
+  }
+
   lines.push(
-    '',
-    payload.message,
-    '',
-    'Please check on them immediately.',
     '',
     `Emergency contact: ${contactLabel}`,
     '',
-    '📍 LIVE LOCATION:',
+    'LIVE LOCATION:',
     mapsLine,
     '',
     `Coordinates: ${coordsLine}`,
-    '',
     `Location accuracy: ${accuracyLine}`,
-    '',
-    `Time: ${timeLine}`,
-    '',
-    'Sent via Ping Emergency Monitor.'
+    `Time: ${timeLine}`
   );
 
   return lines.join('\n');
+}
+
+export interface AutoDispatchApiResult {
+  whatsapp: ChannelDispatchState;
+  sms: ChannelDispatchState;
+  dispatchedAt: string | null;
+  duplicate: boolean;
+}
+
+/**
+ * Calls the secure Vercel serverless backend (`/api/sos-dispatch`) which
+ * dispatches official WhatsApp Cloud API and SMS Gateway alerts in parallel
+ * using server-side credentials and an idempotency eventId.
+ */
+export async function dispatchViaBackend(
+  payload: SosPayload
+): Promise<AutoDispatchApiResult> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 16000);
+
+  try {
+    const res = await fetch('/api/sos-dispatch', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        eventId: payload.eventId,
+        userName: payload.userName,
+        userPhone: payload.userPhone,
+        contactName: payload.contactName,
+        contactPhone: payload.contactPhone,
+        message: formatAlertText(payload),
+        lat: payload.lat,
+        lng: payload.lng,
+        accuracy: payload.accuracy,
+        mapsUrl: payload.mapsUrl,
+        timestamp: payload.timestamp,
+      }),
+      signal: controller.signal,
+    });
+
+    const data = (await res.json().catch(() => null)) as {
+      error?: string;
+      duplicate?: boolean;
+      timestamp?: string;
+      whatsapp?: ChannelDispatchState;
+      sms?: ChannelDispatchState;
+    } | null;
+
+    if (!res.ok || !data || !data.whatsapp || !data.sms) {
+      const detail =
+        data?.error || `Backend HTTP ${res.status} ${res.statusText}`.trim();
+      return {
+        whatsapp: { status: 'failed', detail, provider: 'WhatsApp Cloud API' },
+        sms: { status: 'failed', detail, provider: 'SMS Gateway' },
+        dispatchedAt: null,
+        duplicate: false,
+      };
+    }
+
+    return {
+      whatsapp: data.whatsapp,
+      sms: data.sms,
+      dispatchedAt: data.timestamp || new Date().toISOString(),
+      duplicate: Boolean(data.duplicate),
+    };
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'AbortError';
+    const detail = isTimeout
+      ? 'Automatic dispatch timed out (16s)'
+      : err instanceof Error
+      ? err.message
+      : 'Network error reaching /api/sos-dispatch';
+    return {
+      whatsapp: { status: 'failed', detail, provider: 'WhatsApp Cloud API' },
+      sms: { status: 'failed', detail, provider: 'SMS Gateway' },
+      dispatchedAt: null,
+      duplicate: false,
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
 }
 
 export function buildWhatsAppUrl(payload: SosPayload): string {

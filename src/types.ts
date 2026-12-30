@@ -38,6 +38,7 @@ export interface GeoLocationData {
 export type GeoStatus = 'idle' | 'locating' | 'ready' | 'denied' | 'unavailable';
 
 export interface SosPayload {
+  eventId: string;
   message: string;
   userName: string;
   userPhone: string;
@@ -52,12 +53,30 @@ export interface SosPayload {
   pattern: PatternMode;
 }
 
+export type ChannelDeliveryStatus =
+  | 'pending'
+  | 'accepted'
+  | 'failed'
+  | 'delivered'
+  | 'not_configured';
+
+export interface ChannelDispatchState {
+  status: ChannelDeliveryStatus;
+  detail: string;
+  provider?: string;
+  providerMessageId?: string;
+}
+
 export type WebhookStatus = 'idle' | 'sending' | 'accepted' | 'failed';
 
 export interface DispatchState {
+  whatsapp: ChannelDispatchState;
+  sms: ChannelDispatchState;
   webhookStatus: WebhookStatus;
   webhookDetail: string;
   whatsappUrl: string | null;
   smsUrl: string | null;
   gpsFetching: boolean;
+  dispatchedAt: string | null;
+  duplicatePrevented: boolean;
 }
