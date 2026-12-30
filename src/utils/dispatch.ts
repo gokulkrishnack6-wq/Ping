@@ -123,6 +123,71 @@ export function formatAlertText(payload: SosPayload): string {
   return lines.join('\n');
 }
 
+/**
+ * Calls the Vercel serverless endpoint (`POST /api/sos`) to automatically
+ * dispatch the SOS alert via the Telegram Bot API using server-side credentials.
+ */
+export async function dispatchViaTelegramApi(
+  payload: SosPayload
+): Promise<ChannelDispatchState> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 12000);
+
+  try {
+    const res = await fetch('/api/sos', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        contactName: payload.contactName,
+        contactPhone: payload.contactPhone,
+        userName: payload.userName,
+        message: payload.message,
+        mapsUrl: payload.mapsUrl,
+        accuracy: payload.accuracy,
+        timestamp: payload.timestamp,
+      }),
+      signal: controller.signal,
+    });
+
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      status?: number;
+      message?: string;
+      error?: string;
+    } | null;
+
+    if (!res.ok || !data?.ok) {
+      return {
+        status: 'failed',
+        provider: 'Telegram',
+        detail: data?.error || `HTTP ${res.status} ${res.statusText}`.trim(),
+      };
+    }
+
+    const code = data.status || res.status;
+    return {
+      status: 'accepted',
+      provider: 'Telegram',
+      detail: `Sent · Accepted (HTTP ${code})`,
+    };
+  } catch (err) {
+    const isTimeout = err instanceof Error && err.name === 'AbortError';
+    return {
+      status: 'failed',
+      provider: 'Telegram',
+      detail: isTimeout
+        ? 'Telegram dispatch timed out (12s)'
+        : err instanceof Error
+        ? err.message
+        : 'Network error calling /api/sos',
+    };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
 export interface AutoDispatchApiResult {
   whatsapp: ChannelDispatchState;
   sms: ChannelDispatchState;

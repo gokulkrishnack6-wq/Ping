@@ -71,6 +71,7 @@ export interface ChannelDispatchState {
 export type WebhookStatus = 'idle' | 'sending' | 'accepted' | 'failed';
 
 export interface DispatchState {
+  telegram: ChannelDispatchState;
   whatsapp: ChannelDispatchState;
   sms: ChannelDispatchState;
   webhookStatus: WebhookStatus;

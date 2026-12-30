@@ -3,6 +3,7 @@ import {
   MapPin,
   MessageCircle,
   MessageSquare,
+  Send,
 } from 'lucide-react';
 import { ChannelDispatchState, DispatchState, SosPayload } from '../types';
 
@@ -62,6 +63,21 @@ export default function SosSentScreen({
 
   const waPill = getStatusPill(dispatch.whatsapp.status);
   const smsPill = getStatusPill(dispatch.sms.status);
+  const tgPill =
+    dispatch.telegram.status === 'accepted'
+      ? {
+          label: 'Sent',
+          cls: 'bg-tint-soft text-[#0E6F4E] border border-[#C6E6D7]',
+        }
+      : dispatch.telegram.status === 'pending'
+      ? {
+          label: 'Sending...',
+          cls: 'bg-[#FEF3C7] text-[#92400E] border border-[#FDE68A]',
+        }
+      : {
+          label: 'Failed',
+          cls: 'bg-crimson-soft text-[#DC2626] border border-crimson-border',
+        };
 
   return (
     <div
@@ -132,6 +148,29 @@ export default function SosSentScreen({
                   : 'Location Unavailable'}
               </p>
             )}
+          </article>
+
+          {/* Auto-Dispatch (Telegram) Status Row */}
+          <article className="safety-card rounded-2xl p-3.5 flex flex-col gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Send
+                  className="w-4 h-4 text-[#0E6F4E] shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="text-[14px] font-semibold text-ink truncate">
+                  Auto-Dispatch (Telegram)
+                </span>
+              </div>
+              <span
+                className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${tgPill.cls}`}
+              >
+                {tgPill.label}
+              </span>
+            </div>
+            <p className="text-[12px] text-ink-muted leading-snug tabular-nums">
+              {dispatch.telegram.detail}
+            </p>
           </article>
 
           {/* WhatsApp Dispatch Card */}

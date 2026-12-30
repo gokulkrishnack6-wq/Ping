@@ -5,6 +5,7 @@ import {
   MessageSquare,
   Mic,
   MicOff,
+  Send,
   Timer,
   XCircle,
 } from 'lucide-react';
@@ -17,6 +18,21 @@ interface ActivityViewProps {
 
 function getEventMeta(entry: ActivityLogEntry) {
   const lower = entry.message.toLowerCase();
+
+  if (lower.includes('telegram')) {
+    return {
+      Icon: Send,
+      badge: lower.includes('accepted') ? 'Sent' : 'Failed',
+      boxCls:
+        entry.tone === 'emerald'
+          ? 'bg-tint-soft text-[#0E6F4E]'
+          : 'bg-crimson-soft text-[#DC2626]',
+      pillCls:
+        entry.tone === 'emerald'
+          ? 'bg-tint-soft text-[#0E6F4E]'
+          : 'bg-crimson-soft text-[#DC2626]',
+    };
+  }
 
   if (lower.includes('whatsapp')) {
     return {

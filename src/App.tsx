@@ -27,6 +27,7 @@ import {
   buildWhatsAppUrl,
   createSosEventId,
   dispatchViaBackend,
+  dispatchViaTelegramApi,
   sendWebhookAlert,
 } from './utils/dispatch';
 import {
@@ -56,6 +57,7 @@ export default function App() {
   );
   const [sentPayload, setSentPayload] = useState<SosPayload | null>(null);
   const [dispatchState, setDispatchState] = useState<DispatchState>({
+    telegram: { status: 'pending', detail: 'Waiting for SOS trigger' },
     whatsapp: { status: 'pending', detail: 'Waiting for SOS trigger' },
     sms: { status: 'pending', detail: 'Waiting for SOS trigger' },
     webhookStatus: 'idle',
@@ -138,6 +140,7 @@ export default function App() {
     setSentPayload(initialPayload);
     setPhase('sent');
     setDispatchState({
+      telegram: { status: 'pending', detail: 'Sending…' },
       whatsapp: { status: 'pending', detail: 'Preparing automatic dispatch…' },
       sms: { status: 'pending', detail: 'Preparing automatic dispatch…' },
       webhookStatus: settings.webhookUrl.trim() ? 'sending' : 'idle',
@@ -162,6 +165,7 @@ export default function App() {
     setSentPayload(finalPayload);
     setDispatchState((prev) => ({
       ...prev,
+      telegram: { status: 'pending', detail: 'Sending…' },
       whatsapp: { status: 'pending', detail: 'Sending via WhatsApp Cloud API…' },
       sms: { status: 'pending', detail: 'Sending via SMS Gateway…' },
       whatsappUrl,
@@ -169,18 +173,21 @@ export default function App() {
       gpsFetching: false,
     }));
 
+    const telegramPromise = dispatchViaTelegramApi(finalPayload);
     const backendPromise = dispatchViaBackend(finalPayload);
     const webhookPromise = settings.webhookUrl.trim()
       ? sendWebhookAlert(settings.webhookUrl, finalPayload)
       : Promise.resolve(null);
 
-    const [backendResult, webhookResult] = await Promise.all([
+    const [telegramResult, backendResult, webhookResult] = await Promise.all([
+      telegramPromise,
       backendPromise,
       webhookPromise,
     ]);
     if (cancelledRef.current) return;
 
     setDispatchState({
+      telegram: telegramResult,
       whatsapp: backendResult.whatsapp,
       sms: backendResult.sms,
       webhookStatus: webhookResult
@@ -198,6 +205,10 @@ export default function App() {
       duplicatePrevented: backendResult.duplicate,
     });
 
+    appendLog(
+      `Telegram auto-dispatch: ${telegramResult.detail}`,
+      telegramResult.status === 'accepted' ? 'emerald' : 'red'
+    );
     appendLog(
       `WhatsApp: ${backendResult.whatsapp.status}`,
       backendResult.whatsapp.status === 'accepted' ? 'emerald' : 'amber'
