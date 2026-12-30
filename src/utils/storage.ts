@@ -1,11 +1,12 @@
-import { EchoSOSSettings } from '../types';
+import { PingSettings } from '../types';
 
-const STORAGE_KEY = 'echosos_settings_v1';
+const STORAGE_KEY = 'ping_settings_v1';
+const LEGACY_STORAGE_KEY = 'echosos_settings_v1';
 
-export const DEFAULT_SETTINGS: EchoSOSSettings = {
+export const DEFAULT_SETTINGS: PingSettings = {
   contactName: '',
   contactPhone: '',
-  messageTemplate: 'EMERGENCY! I triggered EchoSOS and need help immediately.',
+  messageTemplate: 'EMERGENCY! I triggered Ping and need help immediately.',
   pattern: '3-claps',
   threshold: 0.35,
   countdownSeconds: 5,
@@ -13,11 +14,13 @@ export const DEFAULT_SETTINGS: EchoSOSSettings = {
   alarmSoundEnabled: true,
 };
 
-export function loadSettings(): EchoSOSSettings {
+export function loadSettings(): PingSettings {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const raw =
+      window.localStorage.getItem(STORAGE_KEY) ||
+      window.localStorage.getItem(LEGACY_STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<EchoSOSSettings>;
+    const parsed = JSON.parse(raw) as Partial<PingSettings>;
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
@@ -40,7 +43,7 @@ export function loadSettings(): EchoSOSSettings {
   }
 }
 
-export function saveSettings(settings: EchoSOSSettings): void {
+export function saveSettings(settings: PingSettings): void {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   } catch {

@@ -1,4 +1,4 @@
-# EchoSOS
+# Ping
 
 Open-screen, hands-free acoustic SOS trigger designed for someone who cannot speak or reach their phone screen. Detects a customizable clap pattern (default: **3 sharp claps within 2.5 seconds**), displays a high-contrast false-alarm cancel countdown, and dispatches an SOS alert with live GPS coordinates.
 
@@ -34,4 +34,4 @@ npm run build
 - [ ] **Verify dispatch** — Add an emergency contact phone with country code (e.g. `+91...`) and optionally paste a Discord/Telegram webhook URL for instant live delivery confirmation.
 - [ ] **Noisy-room backup** — Use **Simulate Trigger** inside Settings to trigger the full countdown and dispatch flow reliably even in a loud crowd.
 
-> **Prototype Note:** EchoSOS is an open-screen active monitor prototype. Keep the browser tab open on screen so the Wake Lock API and microphone stream remain active.
+> **Prototype Note:** Ping is an open-screen active monitor prototype. Keep the browser tab open on screen so the Wake Lock API and microphone stream remain active.

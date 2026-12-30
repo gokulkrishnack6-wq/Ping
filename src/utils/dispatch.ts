@@ -1,12 +1,12 @@
-import { EchoSOSSettings, GeoLocationData, SosPayload } from '../types';
+import { PingSettings, GeoLocationData, SosPayload } from '../types';
 
 export function buildSosPayload(
-  settings: EchoSOSSettings,
+  settings: PingSettings,
   location: GeoLocationData | null
 ): SosPayload {
   const baseMessage =
     settings.messageTemplate.trim() ||
-    'EMERGENCY! I triggered EchoSOS and need help immediately.';
+    'EMERGENCY! I triggered Ping and need help immediately.';
 
   const timestamp = new Date().toISOString();
   const mapsUrl = location ? location.mapsUrl : null;
@@ -78,12 +78,12 @@ export async function sendWebhookAlert(
 
     if (/discord(app)?\.com\/api\/webhooks/i.test(trimmed)) {
       body = {
-        content: `🚨 **EchoSOS ALERT**\n${text}`,
-        username: 'EchoSOS',
+        content: `🚨 **Ping SOS ALERT**\n${text}`,
+        username: 'Ping',
       };
     } else if (/api\.telegram\.org\/bot/i.test(trimmed)) {
       body = {
-        text: `🚨 EchoSOS ALERT\n${text}`,
+        text: `🚨 Ping SOS ALERT\n${text}`,
       };
     }
 

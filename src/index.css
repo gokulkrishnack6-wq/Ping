@@ -9,8 +9,6 @@
     min-height: 100%;
     background-color: #0a0a0c;
     color: #ffffff;
-    font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto,
-      Helvetica, Arial, sans-serif;
   }
 
   * {
@@ -18,27 +16,20 @@
   }
 }
 
-.glass-card {
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-}
-
-input[type='range'].sos-slider {
+input[type='range'].ping-slider {
   -webkit-appearance: none;
   appearance: none;
   height: 6px;
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.14);
+  background: #303034;
   outline: none;
 }
 
-input[type='range'].sos-slider::-webkit-slider-thumb {
+input[type='range'].ping-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
   background: #10b981;
   border: 2px solid #0a0a0c;
@@ -46,9 +37,9 @@ input[type='range'].sos-slider::-webkit-slider-thumb {
   cursor: pointer;
 }
 
-input[type='range'].sos-slider::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
+input[type='range'].ping-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
   border-radius: 9999px;
   background: #10b981;
   border: 2px solid #0a0a0c;

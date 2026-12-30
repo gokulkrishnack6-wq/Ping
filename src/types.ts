@@ -2,7 +2,7 @@ export type PatternMode = '3-claps' | '2-claps' | 'cough-test';
 
 export type AppPhase = 'idle' | 'armed' | 'countdown' | 'sent';
 
-export interface EchoSOSSettings {
+export interface PingSettings {
   contactName: string;
   contactPhone: string;
   messageTemplate: string;
