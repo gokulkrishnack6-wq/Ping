@@ -5,8 +5,12 @@ interface CountdownOverlayProps {
   totalSeconds: number;
   soundEnabled: boolean;
   vibrationEnabled: boolean;
+  stealthMode: boolean;
+  cancelLocked: boolean;
+  showPinFallbackLink: boolean;
   onToggleSound: () => void;
   onCancel: () => void;
+  onUsePinFallback?: () => void;
 }
 
 export default function CountdownOverlay({
@@ -14,8 +18,12 @@ export default function CountdownOverlay({
   totalSeconds,
   soundEnabled,
   vibrationEnabled,
+  stealthMode,
+  cancelLocked,
+  showPinFallbackLink,
   onToggleSound,
   onCancel,
+  onUsePinFallback,
 }: CountdownOverlayProps) {
   const radius = 90;
   const circumference = 2 * Math.PI * radius;
@@ -99,21 +107,34 @@ export default function CountdownOverlay({
               Sending your emergency alert unless cancelled.
             </p>
             <p className="text-[12px] font-medium text-white/80">
-              Alarm {soundEnabled ? 'ON' : 'MUTED'} · Vibration{' '}
-              {vibrationEnabled ? 'ON' : 'OFF'}
+              {stealthMode
+                ? 'Stealth Countdown ON · Sound & Vibration suppressed'
+                : `Alarm ${soundEnabled ? 'ON' : 'MUTED'} · Vibration ${
+                    vibrationEnabled ? 'ON' : 'OFF'
+                  }`}
             </p>
           </div>
         </section>
 
         {/* Massive White Cancel Button */}
-        <footer className="shrink-0 pb-1">
+        <footer className="shrink-0 pb-1 flex flex-col gap-2">
           <button
             type="button"
             onClick={onCancel}
             className="w-full min-h-[76px] px-5 rounded-2xl bg-white text-[#DC2626] hover:bg-neutral-50 active:scale-[0.98] transition-all text-[18px] font-extrabold tracking-wide shadow-sm"
           >
-            I AM SAFE — CANCEL SOS
+            {cancelLocked ? 'UNLOCK TO CANCEL SOS' : 'I AM SAFE — CANCEL SOS'}
           </button>
+
+          {showPinFallbackLink && onUsePinFallback && (
+            <button
+              type="button"
+              onClick={onUsePinFallback}
+              className="text-[12.5px] font-semibold text-white/85 hover:text-white underline underline-offset-4 py-1"
+            >
+              Use 4-digit PIN instead
+            </button>
+          )}
         </footer>
       </main>
     </div>

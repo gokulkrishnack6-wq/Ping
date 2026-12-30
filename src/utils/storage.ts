@@ -20,6 +20,8 @@ export const DEFAULT_SETTINGS: PingSettings = {
   webhookUrl: '',
   alarmSoundEnabled: true,
   vibrationEnabled: true,
+  cancelLockEnabled: false,
+  stealthCountdown: false,
 };
 
 /**
@@ -73,6 +75,14 @@ export function loadSettings(): PingSettings {
         typeof parsed.vibrationEnabled === 'boolean'
           ? parsed.vibrationEnabled
           : true,
+      cancelLockEnabled:
+        typeof parsed.cancelLockEnabled === 'boolean'
+          ? parsed.cancelLockEnabled
+          : false,
+      stealthCountdown:
+        typeof parsed.stealthCountdown === 'boolean'
+          ? parsed.stealthCountdown
+          : false,
     };
     if (hasValidEmergencyContact(merged)) {
       merged.onboardingCompleted = true;

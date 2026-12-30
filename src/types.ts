@@ -17,6 +17,8 @@ export interface PingSettings {
   webhookUrl: string;
   alarmSoundEnabled: boolean;
   vibrationEnabled: boolean;
+  cancelLockEnabled: boolean;
+  stealthCountdown: boolean;
 }
 
 export type LogTone = 'neutral' | 'emerald' | 'amber' | 'red';

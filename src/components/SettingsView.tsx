@@ -1,5 +1,15 @@
-import { Zap } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Fingerprint, Lock, Zap } from 'lucide-react';
 import { GeoStatus, MicStatus, PatternMode, PingSettings } from '../types';
+import {
+  getLockMode,
+  hasAppPin,
+  hasDeviceLockCredential,
+  isPlatformAuthAvailable,
+  registerDeviceLock,
+  setAppPin,
+  setLockMode,
+} from '../utils/securityLock';
 
 interface SettingsViewProps {
   settings: PingSettings;
@@ -58,11 +68,79 @@ export default function SettingsView({
   onEditProfile,
   onSimulateTrigger,
 }: SettingsViewProps) {
+  const [platformSupported, setPlatformSupported] = useState(false);
+  const [deviceRegistered, setDeviceRegistered] = useState(() =>
+    hasDeviceLockCredential()
+  );
+  const [pinConfigured, setPinConfigured] = useState(() => hasAppPin());
+  const [activeLockMode, setActiveLockMode] = useState<'device' | 'pin'>(() =>
+    getLockMode()
+  );
+  const [pinInput, setPinInput] = useState('');
+  const [lockMessage, setLockMessage] = useState<{
+    tone: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+
+  useEffect(() => {
+    void isPlatformAuthAvailable().then(setPlatformSupported);
+  }, []);
+
   function update<K extends keyof PingSettings>(
     key: K,
     value: PingSettings[K]
   ) {
     onChange({ ...settings, [key]: value });
+  }
+
+  async function handleEnableDeviceLock() {
+    setLockMessage(null);
+    const result = await registerDeviceLock();
+    if (result.ok) {
+      setDeviceRegistered(true);
+      setActiveLockMode('device');
+      update('cancelLockEnabled', true);
+      setLockMessage({
+        tone: 'ok',
+        text: 'Phone lock screen enabled (Fingerprint / Face / Pattern / PIN).',
+      });
+    } else {
+      setLockMessage({
+        tone: 'err',
+        text: result.error || 'Could not enable device lock screen.',
+      });
+    }
+  }
+
+  async function handleSavePin() {
+    setLockMessage(null);
+    const digits = pinInput.replace(/[^\d]/g, '');
+    if (digits.length !== 4) {
+      setLockMessage({
+        tone: 'err',
+        text: 'Enter exactly 4 digits for your manual PIN.',
+      });
+      return;
+    }
+    const ok = await setAppPin(digits);
+    if (ok) {
+      setPinConfigured(true);
+      setPinInput('');
+      if (!deviceRegistered) {
+        setLockMode('pin');
+        setActiveLockMode('pin');
+      }
+      update('cancelLockEnabled', true);
+      setLockMessage({
+        tone: 'ok',
+        text: '4-digit manual PIN saved (SHA-256 hashed).',
+      });
+    } else {
+      setLockMessage({
+        tone: 'err',
+        text: 'Could not save PIN in this browser.',
+      });
+    }
   }
 
   const micBadge =
@@ -271,6 +349,118 @@ export default function SettingsView({
                 className="w-full h-10 px-3 rounded-xl bg-canvas border border-border text-[12.5px] text-ink placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
               />
             </div>
+          </div>
+        </section>
+
+        {/* Security Lock */}
+        <section className="flex flex-col gap-1.5">
+          <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
+            Security Lock
+          </h2>
+          <div className="safety-card rounded-2xl divide-y divide-border">
+            <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-medium text-ink">
+                  Require Lock to Cancel SOS
+                </div>
+                <div className="text-[11.5px] text-ink-muted">
+                  Protects Cancel SOS &amp; Stop Monitoring
+                </div>
+              </div>
+              <Toggle
+                checked={settings.cancelLockEnabled}
+                label="Require Lock to Cancel SOS"
+                onToggle={() =>
+                  update('cancelLockEnabled', !settings.cancelLockEnabled)
+                }
+              />
+            </div>
+
+            {platformSupported && (
+              <div className="p-3.5 flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleEnableDeviceLock()}
+                  className={`w-full h-11 px-3 rounded-xl text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors border ${
+                    deviceRegistered && activeLockMode === 'device'
+                      ? 'bg-tint-soft border-[#0E6F4E] text-[#0E6F4E]'
+                      : 'bg-white border-border text-ink hover:bg-tint-soft'
+                  }`}
+                >
+                  <Fingerprint className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">
+                    {deviceRegistered && activeLockMode === 'device'
+                      ? 'Phone Lock Screen Active'
+                      : 'Use Phone Lock Screen (Bio / Pattern / PIN)'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            <div className="p-3.5 flex flex-col gap-2">
+              <div className="flex items-center justify-between text-[13px]">
+                <span className="font-medium text-ink inline-flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
+                  Set 4-Digit Manual PIN
+                </span>
+                {pinConfigured && (
+                  <span className="text-[11px] font-semibold text-[#0E6F4E]">
+                    PIN saved
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={pinInput}
+                  onChange={(e) =>
+                    setPinInput(e.target.value.replace(/[^\d]/g, '').slice(0, 4))
+                  }
+                  placeholder="4-digit PIN"
+                  aria-label="4-digit manual PIN"
+                  className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-canvas border border-border text-[14px] tracking-[0.25em] text-ink tabular-nums placeholder:tracking-normal placeholder:text-ink-subtle/60 focus:bg-white focus:border-[#0E6F4E] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleSavePin()}
+                  className="h-10 px-4 rounded-xl bg-[#0E6F4E] hover:bg-[#0B5A3F] text-white text-[13px] font-semibold shrink-0"
+                >
+                  Save PIN
+                </button>
+              </div>
+            </div>
+
+            <div className="px-3.5 py-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-medium text-ink">
+                  Stealth Countdown
+                </div>
+                <div className="text-[11.5px] text-ink-muted">
+                  No sound or vibration until alert is sent
+                </div>
+              </div>
+              <Toggle
+                checked={settings.stealthCountdown}
+                label="Stealth Countdown"
+                onToggle={() =>
+                  update('stealthCountdown', !settings.stealthCountdown)
+                }
+              />
+            </div>
+
+            {lockMessage && (
+              <div
+                className={`px-3.5 py-2 text-[11.5px] font-medium ${
+                  lockMessage.tone === 'ok'
+                    ? 'text-[#0E6F4E] bg-tint-soft'
+                    : 'text-[#DC2626] bg-crimson-soft'
+                }`}
+              >
+                {lockMessage.text}
+              </div>
+            )}
           </div>
         </section>
 

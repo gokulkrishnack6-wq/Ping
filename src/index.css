@@ -52,3 +52,13 @@ input[type='range'].ping-slider::-moz-range-thumb {
   box-shadow: 0 1px 4px rgba(14, 111, 78, 0.35);
   cursor: pointer;
 }
+
+@keyframes pin-shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-8px); }
+  40%, 80% { transform: translateX(8px); }
+}
+
+.animate-pin-shake {
+  animation: pin-shake 0.32s ease-in-out;
+}

@@ -4,6 +4,7 @@ import ActivityView from './components/ActivityView';
 import BottomNav, { MainTab } from './components/BottomNav';
 import CountdownOverlay from './components/CountdownOverlay';
 import OnboardingScreen from './components/OnboardingScreen';
+import PinLockModal from './components/PinLockModal';
 import SettingsView from './components/SettingsView';
 import SosSentScreen from './components/SosSentScreen';
 import Visualizer from './components/Visualizer';
@@ -11,6 +12,12 @@ import WelcomeScreen from './components/WelcomeScreen';
 import { getRequiredSpikes, useAudioDetector } from './hooks/useAudioDetector';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useWakeLock } from './hooks/useWakeLock';
+import {
+  getLockMode,
+  hasAppPin,
+  hasDeviceLockCredential,
+  verifyDeviceLock,
+} from './utils/securityLock';
 import {
   ActivityLogEntry,
   AppPhase,
@@ -55,6 +62,9 @@ export default function App() {
   const [secondsLeft, setSecondsLeft] = useState<number>(
     settings.countdownSeconds
   );
+  const [pinModalAction, setPinModalAction] = useState<
+    'cancel-sos' | 'disarm' | null
+  >(null);
   const [sentPayload, setSentPayload] = useState<SosPayload | null>(null);
   const [dispatchState, setDispatchState] = useState<DispatchState>({
     telegram: { status: 'pending', detail: 'Waiting for SOS trigger' },
@@ -131,6 +141,7 @@ export default function App() {
 
     stopAlarm();
     clearCountdownTimer();
+    setPinModalAction(null);
 
     const eventId = createSosEventId();
     const initialPayload = buildSosPayload(settings, geo.location, eventId);
@@ -292,11 +303,20 @@ export default function App() {
 
   useEffect(() => {
     if (phase === 'countdown') {
+      if (settings.stealthCountdown) {
+        stopAlarm();
+        return;
+      }
       startAlarm(settings.alarmSoundEnabled, settings.vibrationEnabled);
       return () => stopAlarm();
     }
     stopAlarm();
-  }, [phase, settings.alarmSoundEnabled, settings.vibrationEnabled]);
+  }, [
+    phase,
+    settings.alarmSoundEnabled,
+    settings.vibrationEnabled,
+    settings.stealthCountdown,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -306,12 +326,67 @@ export default function App() {
     };
   }, [clearCountdownTimer]);
 
+  const performDisarm = useCallback(async () => {
+    audio.stop();
+    await wakeLock.releaseWakeLock();
+    setPhase('idle');
+    setPinModalAction(null);
+    appendLog('Monitoring deactivated', 'neutral');
+  }, [appendLog, audio, wakeLock]);
+
+  const performCancelCountdown = useCallback(() => {
+    cancelledRef.current = true;
+    dispatchLockRef.current = false;
+    stopAlarm();
+    clearCountdownTimer();
+    setPinModalAction(null);
+    audio.setPaused(false);
+    audio.resetSpikes();
+    setPhase(audio.isListening ? 'armed' : 'idle');
+    appendLog('SOS cancelled', 'neutral');
+  }, [appendLog, audio, clearCountdownTimer]);
+
+  const requestProtectedAction = useCallback(
+    async (action: 'cancel-sos' | 'disarm') => {
+      const hasDevice = hasDeviceLockCredential();
+      const hasPin = hasAppPin();
+      const lockActive = settings.cancelLockEnabled && (hasDevice || hasPin);
+
+      if (!lockActive) {
+        if (action === 'cancel-sos') performCancelCountdown();
+        else await performDisarm();
+        return;
+      }
+
+      if (getLockMode() === 'device' && hasDevice) {
+        const verified = await verifyDeviceLock();
+        if (verified && !dispatchLockRef.current) {
+          if (action === 'cancel-sos') performCancelCountdown();
+          else await performDisarm();
+          return;
+        }
+        if (hasPin && !dispatchLockRef.current) {
+          appendLog('Device lock cancelled — enter 4-digit PIN', 'amber');
+          setPinModalAction(action);
+        } else {
+          appendLog('Unlock failed — action blocked', 'amber');
+        }
+        return;
+      }
+
+      if (hasPin) {
+        setPinModalAction(action);
+      } else {
+        if (action === 'cancel-sos') performCancelCountdown();
+        else await performDisarm();
+      }
+    },
+    [appendLog, performCancelCountdown, performDisarm, settings.cancelLockEnabled]
+  );
+
   const handleToggleArm = async () => {
     if (phase === 'armed') {
-      audio.stop();
-      await wakeLock.releaseWakeLock();
-      setPhase('idle');
-      appendLog('Monitoring deactivated', 'neutral');
+      await requestProtectedAction('disarm');
       return;
     }
 
@@ -328,14 +403,7 @@ export default function App() {
   };
 
   const handleCancelCountdown = () => {
-    cancelledRef.current = true;
-    dispatchLockRef.current = false;
-    stopAlarm();
-    clearCountdownTimer();
-    audio.setPaused(false);
-    audio.resetSpikes();
-    setPhase(audio.isListening ? 'armed' : 'idle');
-    appendLog('SOS cancelled', 'neutral');
+    void requestProtectedAction('cancel-sos');
   };
 
   const handleResetToArmed = () => {
@@ -717,6 +785,17 @@ export default function App() {
           totalSeconds={settings.countdownSeconds}
           soundEnabled={settings.alarmSoundEnabled}
           vibrationEnabled={settings.vibrationEnabled}
+          stealthMode={settings.stealthCountdown}
+          cancelLocked={
+            settings.cancelLockEnabled &&
+            (hasDeviceLockCredential() || hasAppPin())
+          }
+          showPinFallbackLink={
+            settings.cancelLockEnabled &&
+            getLockMode() === 'device' &&
+            hasDeviceLockCredential() &&
+            hasAppPin()
+          }
           onToggleSound={() =>
             updateSettings({
               ...settings,
@@ -724,6 +803,37 @@ export default function App() {
             })
           }
           onCancel={handleCancelCountdown}
+          onUsePinFallback={() => setPinModalAction('cancel-sos')}
+        />
+      )}
+
+      {/* 4-Digit Manual PIN Lock Modal */}
+      {pinModalAction && (
+        <PinLockModal
+          title={
+            pinModalAction === 'cancel-sos'
+              ? 'Unlock to Cancel SOS'
+              : 'Unlock to Stop Monitoring'
+          }
+          subtitle="Verify your identity to proceed."
+          secondsLeft={pinModalAction === 'cancel-sos' ? secondsLeft : null}
+          showDeviceFallback={hasDeviceLockCredential()}
+          onUseDeviceLock={() => {
+            const action = pinModalAction;
+            setPinModalAction(null);
+            void (async () => {
+              const verified = await verifyDeviceLock();
+              if (verified && !dispatchLockRef.current) {
+                if (action === 'cancel-sos') performCancelCountdown();
+                else await performDisarm();
+              }
+            })();
+          }}
+          onVerified={() => {
+            if (pinModalAction === 'cancel-sos') performCancelCountdown();
+            else void performDisarm();
+          }}
+          onClose={() => setPinModalAction(null)}
         />
       )}
 
