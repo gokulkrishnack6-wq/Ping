@@ -226,7 +226,32 @@ class PingForegroundService : Service() {
         val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val gps = runCatching { lm.getLastKnownLocation(LocationManager.GPS_PROVIDER) }.getOrNull()
         val net = runCatching { lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
-        return gps ?: net
+        val best = gps ?: net
+        if (best != null) {
+            getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putString("last_lat", best.latitude.toString())
+                .putString("last_lng", best.longitude.toString())
+                .putFloat("last_acc", best.accuracy)
+                .apply()
+        }
+        return best
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // Keep background clap listening alive even if the user swipes the app UI away
+        val enabled = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_ENABLED, false)
+        if (enabled) {
+            val restartIntent = Intent(applicationContext, PingForegroundService::class.java).apply {
+                action = ACTION_START
+                putExtra(EXTRA_API_URL, apiUrl)
+                putExtra(EXTRA_THRESHOLD, threshold)
+                putExtra(EXTRA_USER_NAME, userName)
+            }
+            ContextCompat.startForegroundService(applicationContext, restartIntent)
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun acquireWakeLock() {

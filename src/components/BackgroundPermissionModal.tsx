@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   BatteryCharging,
   Bell,
@@ -36,6 +36,18 @@ export default function BackgroundPermissionModal({
       : 'pending';
   });
   const [busy, setBusy] = useState(false);
+
+  // Sync existing granted/denied states silently so we never re-prompt unnecessarily
+  useEffect(() => {
+    if (!navigator.permissions?.query) return;
+    void navigator.permissions
+      .query({ name: 'geolocation' })
+      .then((res) => {
+        if (res.state === 'granted') setGeoState('granted');
+        else if (res.state === 'denied') setGeoState('denied');
+      })
+      .catch(() => {});
+  }, []);
 
   async function requestMic() {
     if (!navigator.mediaDevices?.getUserMedia) {

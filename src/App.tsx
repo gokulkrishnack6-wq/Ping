@@ -1230,7 +1230,9 @@ export default function App() {
                       <p className="text-[11px] text-[#6B7280] leading-snug">
                         {isNativeAndroidApp()
                           ? 'Android Foreground Service protects you even when locked.'
-                          : 'Browsers pause mic when closed — install the Ping Android APK (PingForegroundService) for true closed-app listening.'}
+                          : geo.status === 'denied'
+                          ? 'Enable Location → Allow while using the app (or install the Ping Android APK for Allow all the time).'
+                          : 'For closed-app clap detection and permanent "Allow all the time" location, install the Ping Android APK.'}
                       </p>
                     </div>
                   </div>
