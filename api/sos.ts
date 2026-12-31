@@ -159,6 +159,73 @@ async function sendSmsOnce(
   normalizedPhone: string,
   text: string
 ): Promise<Omit<ChannelOutcome, 'attempts'>> {
+  const textbeeKey = process.env.TEXTBEE_API_KEY?.trim();
+
+  if (textbeeKey) {
+    if (!normalizedPhone || normalizedPhone.length < 11) {
+      return {
+        ok: false,
+        status: 400,
+        error: 'Invalid or missing emergency contact phone number',
+      };
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const response = await fetch(
+        'https://api.textbee.dev/api/v1/gateway/send-sms',
+        {
+          method: 'POST',
+          headers: {
+            'x-api-key': textbeeKey,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            recipients: [`+${normalizedPhone}`],
+            message: text,
+          }),
+          signal: controller.signal,
+        }
+      );
+
+      const responseText = await response.text();
+      let data: { error?: string; message?: string } = {};
+      try {
+        data = JSON.parse(responseText) as { error?: string; message?: string };
+      } catch {
+        // Non-JSON response body
+      }
+
+      if (!response.ok) {
+        return {
+          ok: false,
+          status: response.status,
+          error:
+            data.error ||
+            data.message ||
+            responseText ||
+            `TextBee error (HTTP ${response.status})`,
+        };
+      }
+
+      return { ok: true, status: response.status, error: null };
+    } catch (err) {
+      const isTimeout = err instanceof Error && err.name === 'AbortError';
+      return {
+        ok: false,
+        status: isTimeout ? 504 : 0,
+        error: isTimeout
+          ? 'TextBee SMS request timed out (10s)'
+          : err instanceof Error
+          ? err.message
+          : 'Network error calling TextBee API',
+      };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   const twilioSid = process.env.TWILIO_ACCOUNT_SID?.trim();
   const twilioToken = process.env.TWILIO_AUTH_TOKEN?.trim();
   const twilioFrom = process.env.TWILIO_FROM_NUMBER?.trim();
