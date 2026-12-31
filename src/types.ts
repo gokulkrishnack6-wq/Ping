@@ -8,10 +8,17 @@ export type BuiltInTriggerId =
   | '2-whistles'
   | 'custom';
 
+export type MatchStrictness = 'standard' | 'high' | 'maximum';
+
+export type CustomTriggerType = 'sound' | 'phrase';
+
 export interface CustomTriggerConfig {
   id: string;
   name: string;
   repeatCount: 1 | 2 | 3 | 4 | 5;
+  triggerType?: CustomTriggerType;
+  phrase?: string | null;
+  spectralFingerprint?: number[] | null;
   calibratedThreshold?: number | null;
   samplePeak?: number | null;
   sampleRecordedAt?: string | null;
@@ -50,6 +57,7 @@ export interface PingSettings {
   activeTriggerId?: string;
   enabledTriggerIds?: string[];
   customTriggers?: CustomTriggerConfig[];
+  matchStrictness?: MatchStrictness;
 }
 
 export type LogTone = 'neutral' | 'emerald' | 'amber' | 'red';

@@ -435,9 +435,10 @@ export default function App() {
     pattern: settings.pattern,
     activeTrigger,
     enabledTriggers,
+    strictness: settings.matchStrictness || 'high',
     onSpike: (count, required, _peak, spikeTrigger) => {
       appendLog(
-        `${spikeTrigger?.label || activeTrigger.label} spike ${count}/${required} detected`,
+        `${spikeTrigger?.label || activeTrigger.label} match ${count}/${required} detected`,
         'amber'
       );
     },

@@ -25,6 +25,7 @@ export const DEFAULT_SETTINGS: PingSettings = {
   activeTriggerId: '3-claps',
   enabledTriggerIds: ['3-claps'],
   customTriggers: [],
+  matchStrictness: 'high',
 };
 
 /**
@@ -179,6 +180,22 @@ export function loadSettings(): PingSettings {
               id: t.id,
               name: t.name.trim(),
               repeatCount: t.repeatCount,
+              triggerType:
+                t.triggerType === 'phrase' || t.triggerType === 'sound'
+                  ? t.triggerType
+                  : undefined,
+              phrase:
+                typeof t.phrase === 'string' && t.phrase.trim()
+                  ? t.phrase.trim()
+                  : null,
+              spectralFingerprint:
+                Array.isArray(t.spectralFingerprint) &&
+                t.spectralFingerprint.length >= 8 &&
+                t.spectralFingerprint.every(
+                  (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0
+                )
+                  ? t.spectralFingerprint
+                  : null,
               calibratedThreshold:
                 typeof t.calibratedThreshold === 'number'
                   ? Math.min(0.9, Math.max(0.1, t.calibratedThreshold))
@@ -209,6 +226,11 @@ export function loadSettings(): PingSettings {
                 ? '3-coughs'
                 : '3-claps',
             ],
+      matchStrictness:
+        parsed.matchStrictness === 'standard' ||
+        parsed.matchStrictness === 'maximum'
+          ? parsed.matchStrictness
+          : 'high',
     };
     if (hasValidEmergencyContact(merged)) {
       merged.onboardingCompleted = true;
