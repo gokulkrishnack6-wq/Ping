@@ -15,6 +15,7 @@ interface IncomingContact {
   id?: string;
   name?: string;
   phone?: string;
+  relation?: string;
   channel?: AlertChannel;
   enabled?: boolean;
 }
@@ -41,6 +42,7 @@ interface ContactOutcome {
   id: string;
   name: string;
   phone: string;
+  relation?: string;
   channel: AlertChannel;
   whatsapp?: ChannelOutcome;
   sms?: ChannelOutcome;
@@ -410,7 +412,7 @@ export default async function handler(req: VercelReqLike, res: VercelResLike) {
       ? rawContacts
           .map(
             (c) =>
-              `${c.name || 'Contact'} (${c.phone}) [${(
+              `${c.name || 'Contact'}${c.relation?.trim() ? ` (${c.relation.trim()})` : ''} (${c.phone}) [${(
                 c.channel || 'both'
               ).toUpperCase()}]`
           )
@@ -449,6 +451,7 @@ export default async function handler(req: VercelReqLike, res: VercelResLike) {
       id: c.id || `contact-${normalizedPhone}`,
       name: c.name || 'Emergency Contact',
       phone: c.phone || '',
+      ...(c.relation?.trim() ? { relation: c.relation.trim() } : {}),
       channel,
       ...(waRes ? { whatsapp: waRes } : {}),
       ...(smsRes ? { sms: smsRes } : {}),

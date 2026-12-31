@@ -63,7 +63,20 @@ export function buildSosPayload(
 
   const timestamp = new Date().toISOString();
   const mapsUrl = location ? location.mapsUrl : null;
-  const enabledContacts = contacts.filter((c) => c.enabled && c.phone.trim());
+  const enabledContacts: EmergencyContact[] =
+    contacts.filter((c) => c.enabled && c.phone.trim()).length > 0
+      ? contacts.filter((c) => c.enabled && c.phone.trim())
+      : contacts.length === 0 && settings.contactPhone.trim()
+      ? [
+          {
+            id: 'legacy-primary',
+            name: settings.contactName.trim() || 'Emergency Contact',
+            phone: settings.contactPhone.trim(),
+            channel: 'both',
+            enabled: true,
+          },
+        ]
+      : [];
   const primary = enabledContacts[0];
 
   return {
@@ -235,6 +248,7 @@ export async function dispatchViaSosApi(
         id: string;
         name: string;
         phone: string;
+        relation?: string;
         channel: 'whatsapp' | 'sms' | 'both';
         whatsapp?: { ok: boolean; status?: number; attempts?: number; error?: string };
         sms?: { ok: boolean; status?: number; attempts?: number; error?: string };
@@ -257,6 +271,7 @@ export async function dispatchViaSosApi(
           id: c.id,
           name: c.name,
           phone: c.phone,
+          relation: c.relation,
           channel: c.channel,
           ...(c.whatsapp
             ? {

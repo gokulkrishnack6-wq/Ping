@@ -1,18 +1,21 @@
 import { useEffect, useState } from 'react';
 import {
   BatteryLow,
+  Check,
   Fingerprint,
+  Mic,
   Lock,
+  Pencil,
   Plus,
   Trash2,
   Zap,
 } from 'lucide-react';
 import {
   AlertChannel,
+  CustomTriggerConfig,
   EmergencyContact,
   GeoStatus,
   MicStatus,
-  PatternMode,
   PingSettings,
 } from '../types';
 import {
@@ -21,6 +24,11 @@ import {
   LowBatteryThreshold,
 } from '../utils/batteryMonitor';
 import { normalizePhone } from '../utils/dispatch';
+import {
+  BUILT_IN_TRIGGERS,
+  recordAudioSample,
+  resolveTriggerById,
+} from '../utils/triggers';
 import {
   getLockMode,
   hasAppPin,
@@ -45,11 +53,7 @@ interface SettingsViewProps {
   onSimulateTrigger: () => void;
 }
 
-const PATTERN_OPTIONS: { value: PatternMode; label: string }[] = [
-  { value: '3-claps', label: '3 Claps' },
-  { value: '2-claps', label: '2 Claps' },
-  { value: 'cough-test', label: 'Cough (Exp.)' },
-];
+const REPEAT_OPTIONS: Array<1 | 2 | 3 | 4 | 5> = [1, 2, 3, 4, 5];
 
 export function thresholdToDb(value: number): string {
   const db = Math.round(20 * Math.log10(Math.max(0.01, value)));
@@ -101,10 +105,27 @@ export default function SettingsView({
   onSimulateTrigger,
 }: SettingsViewProps) {
   const [newName, setNewName] = useState('');
+  const [newRelation, setNewRelation] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newChannel, setNewChannel] = useState<AlertChannel>('both');
   const [contactError, setContactError] = useState('');
   const [showAddContact, setShowAddContact] = useState(false);
+
+  const [showCustomTriggerForm, setShowCustomTriggerForm] = useState(false);
+  const [customName, setCustomName] = useState('');
+  const [customRepeat, setCustomRepeat] = useState<1 | 2 | 3 | 4 | 5>(3);
+  const [customCalibrated, setCustomCalibrated] = useState<number | null>(null);
+  const [customSamplePeak, setCustomSamplePeak] = useState<number | null>(null);
+  const [recordingSample, setRecordingSample] = useState(false);
+  const [customError, setCustomError] = useState('');
+  const [customSampleNote, setCustomSampleNote] = useState('');
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editRelation, setEditRelation] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editChannel, setEditChannel] = useState<AlertChannel>('both');
+  const [editError, setEditError] = useState('');
 
   const [platformSupported, setPlatformSupported] = useState(false);
   const [deviceRegistered, setDeviceRegistered] = useState(() =>
@@ -184,6 +205,7 @@ export default function SettingsView({
   function handleAddContact() {
     setContactError('');
     const name = newName.trim();
+    const relation = newRelation.trim();
     const rawPhone = newPhone.trim();
     if (name.length < 2) {
       setContactError('Enter a contact name.');
@@ -198,14 +220,61 @@ export default function SettingsView({
       id: `contact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name,
       phone: norm.e164ForSms,
+      ...(relation ? { relation } : {}),
       channel: newChannel,
       enabled: true,
     };
     onContactsChange([...contacts, added]);
     setNewName('');
+    setNewRelation('');
     setNewPhone('');
     setNewChannel('both');
     setShowAddContact(false);
+  }
+
+  function startEditContact(contact: EmergencyContact) {
+    setShowAddContact(false);
+    setEditError('');
+    setEditingId(contact.id);
+    setEditName(contact.name);
+    setEditRelation(contact.relation || '');
+    setEditPhone(contact.phone);
+    setEditChannel(contact.channel);
+  }
+
+  function cancelEditContact() {
+    setEditingId(null);
+    setEditError('');
+  }
+
+  function handleSaveEditContact(id: string) {
+    setEditError('');
+    const name = editName.trim();
+    const relation = editRelation.trim();
+    const rawPhone = editPhone.trim();
+    if (name.length < 2) {
+      setEditError('Enter a contact name.');
+      return;
+    }
+    const norm = normalizePhone(rawPhone);
+    if (!rawPhone || !norm.isValid) {
+      setEditError('Enter a valid 10-digit number (e.g. 9876543210).');
+      return;
+    }
+    onContactsChange(
+      contacts.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              name,
+              phone: norm.e164ForSms,
+              relation: relation || undefined,
+              channel: editChannel,
+            }
+          : c
+      )
+    );
+    setEditingId(null);
   }
 
   function handleUpdateContact(
@@ -218,7 +287,114 @@ export default function SettingsView({
   }
 
   function handleRemoveContact(id: string) {
+    if (editingId === id) setEditingId(null);
     onContactsChange(contacts.filter((c) => c.id !== id));
+  }
+
+  const customTriggers = settings.customTriggers || [];
+  const activeTriggerId = settings.activeTriggerId || '3-claps';
+  const enabledTriggerIds =
+    Array.isArray(settings.enabledTriggerIds) && settings.enabledTriggerIds.length > 0
+      ? settings.enabledTriggerIds
+      : [activeTriggerId];
+
+  function handleSelectTrigger(id: string) {
+    const resolved = resolveTriggerById(id, customTriggers, settings.pattern);
+    const nextEnabled = enabledTriggerIds.includes(id)
+      ? enabledTriggerIds
+      : [id, ...enabledTriggerIds.filter((tid) => tid !== id)];
+    onChange({
+      ...settings,
+      activeTriggerId: id,
+      enabledTriggerIds: nextEnabled.length > 0 ? nextEnabled : [id],
+      pattern: resolved.legacyPattern,
+    });
+  }
+
+  function handleToggleTriggerEnabled(id: string) {
+    const isEnabled = enabledTriggerIds.includes(id);
+    if (isEnabled && enabledTriggerIds.length === 1) {
+      return; // Always keep at least one trigger active
+    }
+    const nextEnabled = isEnabled
+      ? enabledTriggerIds.filter((tid) => tid !== id)
+      : [...enabledTriggerIds, id];
+    const nextActive = nextEnabled.includes(activeTriggerId)
+      ? activeTriggerId
+      : nextEnabled[0];
+    const resolved = resolveTriggerById(nextActive, customTriggers, settings.pattern);
+    onChange({
+      ...settings,
+      activeTriggerId: nextActive,
+      enabledTriggerIds: nextEnabled,
+      pattern: resolved.legacyPattern,
+    });
+  }
+
+  async function handleRecordSample() {
+    setCustomError('');
+    setCustomSampleNote('Listening for 2 seconds… perform your sound now.');
+    setRecordingSample(true);
+    const result = await recordAudioSample(2000);
+    setRecordingSample(false);
+    if (result.ok) {
+      setCustomSamplePeak(result.peak);
+      setCustomCalibrated(result.calibratedThreshold);
+      setCustomSampleNote(
+        `Sample captured · peak ${result.peak.toFixed(2)}, calibrated threshold ${result.calibratedThreshold.toFixed(2)} (${thresholdToDb(result.calibratedThreshold)})`
+      );
+    } else {
+      setCustomSampleNote('');
+      setCustomError(result.error || 'Could not capture audio sample.');
+    }
+  }
+
+  function handleSaveCustomTrigger() {
+    setCustomError('');
+    const name = customName.trim();
+    if (name.length < 2) {
+      setCustomError('Enter a name for your custom trigger (e.g. "2 hard knocks").');
+      return;
+    }
+    const newTrigger: CustomTriggerConfig = {
+      id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      name,
+      repeatCount: customRepeat,
+      calibratedThreshold: customCalibrated,
+      samplePeak: customSamplePeak,
+      sampleRecordedAt: customCalibrated !== null ? new Date().toISOString() : null,
+    };
+    const nextCustom = [...customTriggers, newTrigger];
+    const nextEnabled = [...new Set([newTrigger.id, ...enabledTriggerIds])];
+    onChange({
+      ...settings,
+      customTriggers: nextCustom,
+      activeTriggerId: newTrigger.id,
+      enabledTriggerIds: nextEnabled,
+      pattern: customRepeat === 2 ? '2-claps' : '3-claps',
+    });
+    setCustomName('');
+    setCustomRepeat(3);
+    setCustomCalibrated(null);
+    setCustomSamplePeak(null);
+    setCustomSampleNote('');
+    setShowCustomTriggerForm(false);
+  }
+
+  function handleDeleteCustomTrigger(id: string) {
+    const nextCustom = customTriggers.filter((t) => t.id !== id);
+    const nextEnabled = enabledTriggerIds.filter((tid) => tid !== id);
+    const finalEnabled = nextEnabled.length > 0 ? nextEnabled : ['3-claps'];
+    const finalActive =
+      activeTriggerId === id ? finalEnabled[0] : activeTriggerId;
+    const resolved = resolveTriggerById(finalActive, nextCustom, settings.pattern);
+    onChange({
+      ...settings,
+      customTriggers: nextCustom,
+      activeTriggerId: finalActive,
+      enabledTriggerIds: finalEnabled,
+      pattern: resolved.legacyPattern,
+    });
   }
 
   const micBadge =
@@ -279,84 +455,175 @@ export default function SettingsView({
             <button
               type="button"
               onClick={() => {
+                setEditingId(null);
                 setContactError('');
                 setShowAddContact((v) => !v);
               }}
               className="px-3 py-1 rounded-full border border-outline bg-primary-container text-[12px] font-semibold text-sand-beige hover:bg-surface-container-high transition-colors inline-flex items-center gap-1 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              {showAddContact ? 'Close' : 'Add'}
+              {showAddContact ? 'Close' : 'Add Contact'}
             </button>
           </div>
 
           <div className="safety-card rounded-2xl divide-y divide-border overflow-hidden">
             {contacts.length === 0 ? (
               <div className="px-4 py-3 text-[13px] text-ink-muted">
-                No emergency contacts saved. Tap Add to configure one.
+                No emergency contacts saved. Tap Add Contact to configure one.
               </div>
             ) : (
-              contacts.map((contact) => (
-                <div key={contact.id} className="p-3.5 flex flex-col gap-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[14px] font-semibold text-ink truncate">
-                        {contact.name}
-                      </div>
-                      <div className="text-[12px] text-ink-muted tabular-nums">
-                        {contact.phone}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Toggle
-                        checked={contact.enabled}
-                        label={`Enable ${contact.name}`}
-                        onToggle={() =>
-                          handleUpdateContact(contact.id, {
-                            enabled: !contact.enabled,
-                          })
-                        }
+              contacts.map((contact) => {
+                const isEditing = editingId === contact.id;
+                if (isEditing) {
+                  return (
+                    <div
+                      key={contact.id}
+                      className="p-3.5 bg-[#0A0F0D]/55 flex flex-col gap-2"
+                    >
+                      <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#C4A468]">
+                        Edit Contact
+                      </span>
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        placeholder="Contact name (e.g. Amma)"
+                        className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
                       />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveContact(contact.id)}
-                        aria-label={`Remove ${contact.name}`}
-                        className="w-7 h-7 rounded-lg text-on-surface-variant hover:text-on-error-container hover:bg-error-container flex items-center justify-center transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
+                      <input
+                        type="text"
+                        value={editRelation}
+                        onChange={(e) => setEditRelation(e.target.value)}
+                        placeholder="Relation (optional, e.g. Mother, Father, Friend)"
+                        className="w-full h-10 px-3 rounded-xl bg-surface border border-outline text-[13px] text-sand-beige placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                      />
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        value={editPhone}
+                        onChange={(e) => setEditPhone(e.target.value)}
+                        placeholder="Phone (e.g. +91 9876543210)"
+                        className="w-full h-10 px-3 rounded-xl bg-surface border border-outline text-[13px] text-sand-beige tabular-nums placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                      />
+                      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-surface border border-outline">
+                        {(['whatsapp', 'sms', 'both'] as const).map((ch) => (
+                          <button
+                            key={ch}
+                            type="button"
+                            onClick={() => setEditChannel(ch)}
+                            className={`h-8 rounded-md text-[11px] font-semibold transition-colors ${
+                              editChannel === ch
+                                ? 'ping-btn-gold'
+                                : 'text-on-surface-variant hover:text-sand-beige'
+                            }`}
+                          >
+                            {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                      {editError && (
+                        <p className="text-[11.5px] font-medium text-on-error-container">
+                          {editError}
+                        </p>
+                      )}
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={cancelEditContact}
+                          className="h-10 rounded-xl ping-btn-dark text-[13px] font-semibold"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveEditContact(contact.id)}
+                          className="h-10 rounded-xl ping-btn-gold text-[13px] font-semibold"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={contact.id} className="p-3.5 flex flex-col gap-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[14px] font-semibold text-sand-beige truncate">
+                            {contact.name}
+                          </span>
+                          {contact.relation && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-secondary-container border border-terracotta-clay/50 text-sand-beige text-[10px] font-semibold shrink-0">
+                              {contact.relation}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[12px] text-on-surface-variant tabular-nums">
+                          {contact.phone}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Toggle
+                          checked={contact.enabled}
+                          label={`Enable ${contact.name}`}
+                          onToggle={() =>
+                            handleUpdateContact(contact.id, {
+                              enabled: !contact.enabled,
+                            })
+                          }
+                        />
+                        <button
+                          type="button"
+                          onClick={() => startEditContact(contact)}
+                          aria-label={`Edit ${contact.name}`}
+                          className="w-7 h-7 rounded-lg text-sand-beige hover:bg-primary-container flex items-center justify-center transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveContact(contact.id)}
+                          aria-label={`Delete ${contact.name}`}
+                          className="w-7 h-7 rounded-lg text-on-surface-variant hover:text-on-error-container hover:bg-error-container flex items-center justify-center transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Per-Contact Channel Routing */}
+                    <div
+                      className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-surface border border-outline"
+                      role="radiogroup"
+                      aria-label={`Channel for ${contact.name}`}
+                    >
+                      {(['whatsapp', 'sms', 'both'] as const).map((ch) => {
+                        const active = contact.channel === ch;
+                        return (
+                          <button
+                            key={ch}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() =>
+                              handleUpdateContact(contact.id, { channel: ch })
+                            }
+                            className={`h-7 rounded-md text-[11px] font-semibold capitalize transition-colors ${
+                              active
+                                ? 'ping-btn-gold'
+                                : 'text-on-surface-variant hover:text-sand-beige'
+                            }`}
+                          >
+                            {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-
-                  {/* Per-Contact Channel Routing */}
-                  <div
-                    className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-surface border border-outline"
-                    role="radiogroup"
-                    aria-label={`Channel for ${contact.name}`}
-                  >
-                    {(['whatsapp', 'sms', 'both'] as const).map((ch) => {
-                      const active = contact.channel === ch;
-                      return (
-                        <button
-                          key={ch}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() =>
-                            handleUpdateContact(contact.id, { channel: ch })
-                          }
-                          className={`h-7 rounded-md text-[11px] font-semibold capitalize transition-colors ${
-                            active
-                              ? 'ping-btn-gold'
-                              : 'text-on-surface-variant hover:text-sand-beige'
-                          }`}
-                        >
-                          {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
 
             {showAddContact && (
@@ -367,6 +634,13 @@ export default function SettingsView({
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Contact name (e.g. Amma)"
                   className="w-full h-10 px-3 rounded-xl bg-surface border border-outline text-[13px] text-sand-beige placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={newRelation}
+                  onChange={(e) => setNewRelation(e.target.value)}
+                  placeholder="Relation (optional, e.g. Mother, Father, Friend)"
+                  className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
                 />
                 <input
                   type="tel"
@@ -415,35 +689,242 @@ export default function SettingsView({
             Sound Detection
           </h2>
           <div className="safety-card rounded-2xl divide-y divide-border">
-            <div className="p-3.5 flex flex-col gap-2">
-              <span className="text-[13px] font-medium text-ink">
-                Trigger pattern
-              </span>
-              <div
-                className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-surface border border-outline"
-                role="radiogroup"
-                aria-label="Trigger pattern"
-              >
-                {PATTERN_OPTIONS.map((opt) => {
-                  const active = settings.pattern === opt.value;
+            <div className="p-3.5 flex flex-col gap-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[13px] font-medium text-sand-beige">
+                  Alert Trigger
+                </span>
+                <span className="text-[11px] font-semibold text-sand-beige tabular-nums">
+                  {enabledTriggerIds.length} active
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Alert trigger">
+                {BUILT_IN_TRIGGERS.map((preset) => {
+                  const isActive = activeTriggerId === preset.id;
+                  const isEnabled = enabledTriggerIds.includes(preset.id);
                   return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => update('pattern', opt.value)}
-                      className={`h-9 rounded-lg text-[12px] font-semibold transition-colors ${
-                        active
-                          ? 'ping-btn-gold'
-                          : 'text-on-surface-variant hover:text-sand-beige'
+                    <div
+                      key={preset.id}
+                      className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 transition-colors ${
+                        isActive
+                          ? 'bg-secondary-container border-terracotta-clay/65'
+                          : isEnabled
+                          ? 'bg-surface-container-high border-outline'
+                          : 'bg-surface/70 border-outline'
                       }`}
                     >
-                      {opt.label}
-                    </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        onClick={() => handleSelectTrigger(preset.id)}
+                        className="flex-1 min-w-0 flex items-center gap-2.5 text-left"
+                      >
+                        <span
+                          className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border ${
+                            isActive
+                              ? 'bg-[#C4A468] border-[#C4A468] text-[#0A0F0D]'
+                              : 'border-[#94A39B]/60'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {isActive && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[12.5px] font-semibold text-[#F2EFE9] truncate">
+                            {preset.label}
+                          </span>
+                          <span className="block text-[10.5px] text-[#94A39B]">
+                            {preset.requiredSpikes}× {preset.mode === 'sustained' ? 'sustained' : 'impulse'}
+                          </span>
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTriggerEnabled(preset.id)}
+                        aria-label={`${isEnabled ? 'Disable' : 'Enable'} ${preset.label}`}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 transition-colors ${
+                          isEnabled
+                            ? 'bg-[#1F5A45]/60 border-[#34D399]/35 text-[#34D399]'
+                            : 'bg-[#0A0F0D] border-[#2D423A] text-[#94A39B]'
+                        }`}
+                      >
+                        {isEnabled ? 'ON' : 'OFF'}
+                      </button>
+                    </div>
                   );
                 })}
+
+                {/* User-created Custom Triggers */}
+                {customTriggers.map((custom) => {
+                  const isActive = activeTriggerId === custom.id;
+                  const isEnabled = enabledTriggerIds.includes(custom.id);
+                  return (
+                    <div
+                      key={custom.id}
+                      className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 transition-colors ${
+                        isActive
+                          ? 'bg-[#3D2E12]/65 border-[#C4A468]/65'
+                          : isEnabled
+                          ? 'bg-[#182923]/75 border-[#2D423A]'
+                          : 'bg-[#0A0F0D]/70 border-[#2D423A]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={isActive}
+                        onClick={() => handleSelectTrigger(custom.id)}
+                        className="flex-1 min-w-0 flex items-center gap-2.5 text-left"
+                      >
+                        <span
+                          className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border ${
+                            isActive
+                              ? 'bg-[#C4A468] border-[#C4A468] text-[#0A0F0D]'
+                              : 'border-[#94A39B]/60'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          {isActive && <Check className="w-2.5 h-2.5 stroke-[3]" />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[12.5px] font-semibold text-[#F2EFE9] truncate">
+                            {custom.name}
+                          </span>
+                          <span className="block text-[10.5px] text-[#94A39B] tabular-nums">
+                            {custom.repeatCount}× custom
+                            {typeof custom.calibratedThreshold === 'number'
+                              ? ` · calibrated ${custom.calibratedThreshold.toFixed(2)}`
+                              : ' · impulse'}
+                          </span>
+                        </span>
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTriggerEnabled(custom.id)}
+                          aria-label={`${isEnabled ? 'Disable' : 'Enable'} ${custom.name}`}
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+                            isEnabled
+                              ? 'bg-[#1F5A45]/60 border-[#34D399]/35 text-[#34D399]'
+                              : 'bg-[#0A0F0D] border-[#2D423A] text-[#94A39B]'
+                          }`}
+                        >
+                          {isEnabled ? 'ON' : 'OFF'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCustomTrigger(custom.id)}
+                          aria-label={`Delete ${custom.name}`}
+                          className="w-6 h-6 rounded-md text-[#94A39B] hover:text-[#FCA5A5] hover:bg-crimson-soft flex items-center justify-center transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {/* Other / Custom Trigger Toggle */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomError('');
+                    setShowCustomTriggerForm((v) => !v);
+                  }}
+                  className="w-full h-9 rounded-xl bg-[#3D2E12]/35 hover:bg-[#5C4314]/50 border border-dashed border-[#C4A468]/50 text-[#C4A468] hover:text-[#F2EFE9] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>{showCustomTriggerForm ? 'Hide Custom Trigger Form' : 'Other / Custom Trigger'}</span>
+                </button>
               </div>
+
+              {showCustomTriggerForm && (
+                <div className="rounded-xl bg-[#0A0F0D]/70 border border-[#2D423A] p-3 flex flex-col gap-2.5">
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="custom-trigger-name"
+                      className="text-[11.5px] font-medium text-[#94A39B]"
+                    >
+                      Custom trigger name
+                    </label>
+                    <input
+                      id="custom-trigger-name"
+                      type="text"
+                      value={customName}
+                      onChange={(e) => setCustomName(e.target.value)}
+                      placeholder='e.g. "2 hard knocks", "Key jingle"'
+                      className="w-full h-10 px-3 rounded-xl bg-[#14211C] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[11.5px] font-medium text-[#94A39B]">
+                      Repeat count
+                    </span>
+                    <div className="grid grid-cols-5 gap-1 p-0.5 rounded-lg bg-[#14211C] border border-[#2D423A]">
+                      {REPEAT_OPTIONS.map((cnt) => (
+                        <button
+                          key={cnt}
+                          type="button"
+                          onClick={() => setCustomRepeat(cnt)}
+                          className={`h-8 rounded-md text-[12px] font-semibold tabular-nums transition-colors ${
+                            customRepeat === cnt
+                              ? 'ping-btn-gold'
+                              : 'text-[#94A39B] hover:text-[#F2EFE9]'
+                          }`}
+                        >
+                          {cnt}×
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col gap-1.5">
+                    <button
+                      type="button"
+                      disabled={recordingSample}
+                      onClick={() => void handleRecordSample()}
+                      className="w-full h-9 rounded-xl bg-[#182923] hover:bg-[#1e332c] border border-[#C4A468]/40 text-[#E5C787] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 transition-colors"
+                    >
+                      <Mic className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>
+                        {recordingSample
+                          ? 'Recording Sample (2s)…'
+                          : customCalibrated !== null
+                          ? 'Re-record Sample'
+                          : 'Record Sample (Optional)'}
+                      </span>
+                    </button>
+                    {customSampleNote ? (
+                      <p className="text-[11px] text-[#34D399] leading-snug">
+                        {customSampleNote}
+                      </p>
+                    ) : (
+                      <p className="text-[10.5px] text-[#94A39B] leading-snug">
+                        Optional — leave unrecorded to use standard impulse detection with your Sensitivity slider.
+                      </p>
+                    )}
+                  </div>
+
+                  {customError && (
+                    <p className="text-[11.5px] font-medium text-[#FCA5A5]">
+                      {customError}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleSaveCustomTrigger}
+                    className="w-full h-10 rounded-xl ping-btn-gold text-[13px] font-semibold"
+                  >
+                    Save Custom Trigger
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="p-3.5 flex flex-col gap-2">

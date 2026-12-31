@@ -251,8 +251,15 @@ export default function SosSentScreen({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <div className="text-[14px] font-bold text-sand-beige truncate">
-                      {c.name}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[14px] font-bold text-sand-beige truncate">
+                        {c.name}
+                      </span>
+                      {c.relation && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-secondary-container border border-terracotta-clay/50 text-sand-beige text-[10px] font-semibold shrink-0">
+                          {c.relation}
+                        </span>
+                      )}
                     </div>
                     <div className="text-[11.5px] text-on-surface-variant tabular-nums">
                       {c.phone}

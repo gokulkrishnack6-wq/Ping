@@ -10,7 +10,12 @@ import SettingsView from './components/SettingsView';
 import SosSentScreen from './components/SosSentScreen';
 import Visualizer from './components/Visualizer';
 import WelcomeScreen from './components/WelcomeScreen';
-import { getRequiredSpikes, useAudioDetector } from './hooks/useAudioDetector';
+import { useAudioDetector } from './hooks/useAudioDetector';
+import {
+  getEnabledTriggers,
+  getHomeTriggerSubtitle,
+  resolveActiveTrigger,
+} from './utils/triggers';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useWakeLock } from './hooks/useWakeLock';
 import {
@@ -32,8 +37,10 @@ import {
 import { startAlarm, stopAlarm } from './utils/alarm';
 import {
   buildSmsUrl,
+  buildSmsUrlForPhone,
   buildSosPayload,
   buildWhatsAppUrl,
+  buildWhatsAppUrlForPhone,
   createSosEventId,
   dispatchViaSosApi,
   sendWebhookAlert,
@@ -156,13 +163,11 @@ export default function App() {
       setContacts(next);
       saveContacts(next);
       const firstEnabled = next.find((c) => c.enabled) || next[0];
-      if (firstEnabled) {
-        updateSettings({
-          ...settings,
-          contactName: firstEnabled.name,
-          contactPhone: firstEnabled.phone,
-        });
-      }
+      updateSettings({
+        ...settings,
+        contactName: firstEnabled?.name || '',
+        contactPhone: firstEnabled?.phone || '',
+      });
     },
     [settings, updateSettings]
   );
@@ -219,7 +224,21 @@ export default function App() {
       telegram: { status: 'pending', detail: 'Sending…' },
       whatsapp: { status: 'pending', detail: 'Preparing automatic dispatch…' },
       sms: { status: 'pending', detail: 'Preparing automatic dispatch…' },
-      contacts: [],
+      contacts: initialPayload.contacts.map((c) => ({
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        relation: c.relation,
+        channel: c.channel,
+        ...(c.channel === 'whatsapp' || c.channel === 'both'
+          ? { whatsapp: { status: 'pending' as const, detail: 'Sending…' } }
+          : {}),
+        ...(c.channel === 'sms' || c.channel === 'both'
+          ? { sms: { status: 'pending' as const, detail: 'Sending…' } }
+          : {}),
+        whatsappUrl: buildWhatsAppUrlForPhone(initialPayload, c.phone),
+        smsUrl: buildSmsUrlForPhone(initialPayload, c.phone),
+      })),
       webhookStatus: settings.webhookUrl.trim() ? 'sending' : 'idle',
       webhookDetail: settings.webhookUrl.trim()
         ? 'Waiting for GPS fix...'
@@ -230,7 +249,15 @@ export default function App() {
       dispatchedAt: null,
       duplicatePrevented: false,
     });
-    appendLog(`SOS dispatch initiated (${eventId.slice(0, 8)})`, 'red');
+    const notifiedLabels = initialPayload.contacts.map((c) =>
+      c.relation ? `${c.name} (${c.relation})` : c.name
+    );
+    appendLog(
+      notifiedLabels.length > 0
+        ? `SOS dispatch initiated to ${notifiedLabels.join(', ')}`
+        : `SOS dispatch initiated (${eventId.slice(0, 8)})`,
+      'red'
+    );
 
     const freshLoc = await geo.getFreshLocation(3500);
     if (cancelledRef.current) return;
@@ -267,11 +294,35 @@ export default function App() {
     ]);
     if (cancelledRef.current) return;
 
+    const resolvedContacts =
+      sosApiResult.contacts.length > 0
+        ? sosApiResult.contacts.map((c) => {
+            const matched = finalPayload.contacts.find((fc) => fc.id === c.id);
+            return matched?.relation && !c.relation
+              ? { ...c, relation: matched.relation }
+              : c;
+          })
+        : finalPayload.contacts.map((c) => ({
+            id: c.id,
+            name: c.name,
+            phone: c.phone,
+            relation: c.relation,
+            channel: c.channel,
+            ...(c.channel === 'whatsapp' || c.channel === 'both'
+              ? { whatsapp: sosApiResult.whatsapp }
+              : {}),
+            ...(c.channel === 'sms' || c.channel === 'both'
+              ? { sms: sosApiResult.sms }
+              : {}),
+            whatsappUrl: buildWhatsAppUrlForPhone(finalPayload, c.phone),
+            smsUrl: buildSmsUrlForPhone(finalPayload, c.phone),
+          }));
+
     setDispatchState({
       telegram: sosApiResult.telegram,
       whatsapp: sosApiResult.whatsapp,
       sms: sosApiResult.sms,
-      contacts: sosApiResult.contacts,
+      contacts: resolvedContacts,
       webhookStatus: webhookResult
         ? webhookResult.ok
           ? 'accepted'
@@ -299,6 +350,28 @@ export default function App() {
       `SMS auto-dispatch: ${sosApiResult.sms.detail}`,
       sosApiResult.sms.status === 'accepted' ? 'emerald' : 'amber'
     );
+
+    if (resolvedContacts.length > 0) {
+      const contactList = resolvedContacts
+        .map((c) => {
+          const waOk = c.whatsapp?.status === 'accepted' || c.whatsapp?.status === 'delivered';
+          const smsOk = c.sms?.status === 'accepted' || c.sms?.status === 'delivered';
+          const label = c.relation ? `${c.name} (${c.relation})` : c.name;
+          return `${label}${waOk || smsOk ? ' ✓' : ''}`;
+        })
+        .join(', ');
+      const anyDelivered = resolvedContacts.some(
+        (c) =>
+          c.whatsapp?.status === 'accepted' ||
+          c.whatsapp?.status === 'delivered' ||
+          c.sms?.status === 'accepted' ||
+          c.sms?.status === 'delivered'
+      );
+      appendLog(
+        `Notified ${resolvedContacts.length} contact${resolvedContacts.length > 1 ? 's' : ''}: ${contactList}`,
+        anyDelivered ? 'emerald' : 'amber'
+      );
+    }
 
     if (webhookResult) {
       appendLog(
@@ -354,20 +427,29 @@ export default function App() {
     [appendLog]
   );
 
+  const activeTrigger = resolveActiveTrigger(settings);
+  const enabledTriggers = getEnabledTriggers(settings);
+
   const audio = useAudioDetector({
     threshold: settings.threshold,
     pattern: settings.pattern,
-    onSpike: (count, required) => {
-      appendLog(`Sound spike ${count}/${required} detected`, 'amber');
+    activeTrigger,
+    enabledTriggers,
+    onSpike: (count, required, _peak, spikeTrigger) => {
+      appendLog(
+        `${spikeTrigger?.label || activeTrigger.label} spike ${count}/${required} detected`,
+        'amber'
+      );
     },
-    onPatternTriggered: (matchedPattern) => {
-      const label =
-        matchedPattern === '2-claps'
-          ? '2-clap pattern matched'
+    onPatternTriggered: (matchedPattern, firedTrigger) => {
+      const triggerName =
+        firedTrigger?.label ||
+        (matchedPattern === '2-claps'
+          ? '2 Sharp Claps'
           : matchedPattern === 'cough-test'
-          ? 'Sustained spike matched'
-          : '3 sharp claps detected';
-      startCountdown(label);
+          ? '3 Rapid Coughs'
+          : '3 Sharp Claps');
+      startCountdown(`Triggered by: ${triggerName}`);
     },
     onPermissionChange: handleMicPermission,
   });
@@ -433,7 +515,15 @@ export default function App() {
           pct
         );
         await dispatchViaSosApi(payload);
-        appendLog(`Low-battery alert sent (${pct}%)`, 'amber');
+        const lowBatRecipients = payload.contacts
+          .map((c) => (c.relation ? `${c.name} (${c.relation})` : c.name))
+          .join(', ');
+        appendLog(
+          lowBatRecipients
+            ? `Low-battery alert sent (${pct}%) to ${lowBatRecipients}`
+            : `Low-battery alert sent (${pct}%)`,
+          'amber'
+        );
       })();
     }
   }, [
@@ -555,7 +645,7 @@ export default function App() {
 
   const handleSimulateTrigger = () => {
     audio.setPaused(true);
-    startCountdown('Test SOS trigger');
+    startCountdown('Triggered by: Test SOS Trigger');
   };
 
   const handleClearLog = () => {
@@ -568,38 +658,31 @@ export default function App() {
     userPhone: string;
     contactName: string;
     contactPhone: string;
+    contacts: EmergencyContact[];
   }) => {
     const next: PingSettings = {
       ...settings,
-      ...profile,
+      userName: profile.userName,
+      userPhone: profile.userPhone,
+      contactName: profile.contactName,
+      contactPhone: profile.contactPhone,
       onboardingCompleted: true,
     };
     updateSettings(next);
 
-    // Ensure primary emergency contact is stored in ping_contacts_v2
-    const existing = contacts.find(
-      (c) =>
-        c.phone.replace(/[^\d]/g, '') ===
-        profile.contactPhone.replace(/[^\d]/g, '')
-    );
-    if (!existing && profile.contactPhone.trim()) {
-      const updatedContacts: EmergencyContact[] = [
-        {
-          id: `contact-${Date.now()}`,
-          name: profile.contactName,
-          phone: profile.contactPhone,
-          channel: 'both',
-          enabled: true,
-        },
-        ...contacts,
-      ];
-      setContacts(updatedContacts);
-      saveContacts(updatedContacts);
-    }
+    const updatedContacts = profile.contacts.length > 0 ? profile.contacts : contacts;
+    setContacts(updatedContacts);
+    saveContacts(updatedContacts);
 
     setSetupStep('done');
     setEditingProfile(false);
-    appendLog(`Profile saved (${profile.contactName})`, 'emerald');
+    const savedNames = updatedContacts
+      .map((c) => (c.relation ? `${c.name} (${c.relation})` : c.name))
+      .join(', ');
+    appendLog(
+      savedNames ? `Profile saved (${savedNames})` : `Profile saved (${profile.contactName})`,
+      'emerald'
+    );
   };
 
   // Screen 1a: Welcome
@@ -615,6 +698,7 @@ export default function App() {
         initialUserPhone={settings.userPhone}
         initialContactName={settings.contactName}
         initialContactPhone={settings.contactPhone}
+        initialContacts={contacts}
         mode={editingProfile ? 'edit' : 'onboarding'}
         onBack={() => {
           if (editingProfile) {
@@ -628,15 +712,10 @@ export default function App() {
     );
   }
 
-  const requiredSpikes = getRequiredSpikes(settings.pattern);
+  const requiredSpikes = activeTrigger.requiredSpikes;
   const isArmed = phase === 'armed';
   const remainingClaps = Math.max(0, requiredSpikes - audio.spikeCount);
-  const patternSubtitle =
-    settings.pattern === '2-claps'
-      ? '2 sharp claps to trigger SOS'
-      : settings.pattern === 'cough-test'
-      ? 'Experimental sustained-spike trigger'
-      : '3 sharp claps to trigger SOS';
+  const patternSubtitle = getHomeTriggerSubtitle(settings);
 
   return (
     <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
@@ -845,7 +924,7 @@ export default function App() {
                 <div className="pt-2 border-t border-outline flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10.5px] font-bold tracking-[0.08em] uppercase text-on-surface-variant">
-                      CLAP DETECTION
+                      {activeTrigger.unitLabel} DETECTION
                     </span>
                     <span className="text-[11px] text-on-surface-variant tabular-nums">
                       {audio.spikeCount > 0
@@ -854,7 +933,19 @@ export default function App() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div
+                    className={`grid gap-1.5 ${
+                      requiredSpikes === 1
+                        ? 'grid-cols-1'
+                        : requiredSpikes === 2
+                        ? 'grid-cols-2'
+                        : requiredSpikes === 4
+                        ? 'grid-cols-4'
+                        : requiredSpikes === 5
+                        ? 'grid-cols-5'
+                        : 'grid-cols-3'
+                    }`}
+                  >
                     {Array.from({ length: requiredSpikes }).map((_, idx) => {
                       const detected = idx < audio.spikeCount;
                       return (
@@ -866,7 +957,9 @@ export default function App() {
                               : 'bg-surface/75 border border-outline text-on-surface-variant'
                           }`}
                         >
-                          {detected ? `CLAP ${idx + 1} ✓` : `CLAP ${idx + 1}`}
+                          {detected
+                            ? `${activeTrigger.unitLabel} ${idx + 1} ✓`
+                            : `${activeTrigger.unitLabel} ${idx + 1}`}
                         </div>
                       );
                     })}
@@ -902,7 +995,7 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     audio.setPaused(true);
-                    startCountdown('One-tap SOS activated');
+                    startCountdown('Triggered by: One-tap SOS');
                   }}
                   className="h-12 px-4 rounded-xl bg-error-deep hover:bg-error border border-error active:scale-[0.98] transition-all text-white text-[13.5px] font-extrabold tracking-wide shrink-0"
                 >
@@ -921,11 +1014,17 @@ export default function App() {
                     EMERGENCY CONTACTS ({contacts.filter((c) => c.enabled).length || (settings.contactPhone ? 1 : 0)})
                   </div>
                   <div className="text-[13.5px] font-bold text-sand-beige truncate leading-tight mt-0.5">
-                    {contacts.find((c) => c.enabled)?.name ||
-                      settings.contactName.trim() ||
-                      'Not configured'}
-                    {contacts.filter((c) => c.enabled).length > 1 &&
-                      ` +${contacts.filter((c) => c.enabled).length - 1} more`}
+                    {(() => {
+                      const enabledList = contacts.filter((c) => c.enabled);
+                      const primary = enabledList[0];
+                      const primaryLabel = primary
+                        ? primary.relation
+                          ? `${primary.relation} (${primary.name})`
+                          : primary.name
+                        : settings.contactName.trim() || 'Not configured';
+                      const extra = enabledList.length - 1;
+                      return extra > 0 ? `${primaryLabel} + ${extra} more` : primaryLabel;
+                    })()}
                   </div>
                   <div className="text-[11.5px] text-on-surface-variant tabular-nums truncate">
                     {contacts.find((c) => c.enabled)?.phone ||
