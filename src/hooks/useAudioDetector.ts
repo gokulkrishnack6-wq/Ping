@@ -72,6 +72,7 @@ const DEBOUNCE_MS = 250;
 const RESUME_COOLDOWN_MS = 500;
 const WINDOW_MS = 2200;
 const WAVEFORM_BARS = 56;
+const SPEECH_MATCH_DEBOUNCE_MS = 400;
 
 export function getRequiredSpikes(pattern: PatternMode): number {
   if (pattern === '2-claps') return 2;
@@ -90,12 +91,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 
 function getFallbackTrigger(pattern: PatternMode): ResolvedTrigger {
   const requiredSpikes = getRequiredSpikes(pattern);
-  const id =
-    pattern === '2-claps'
-      ? '3-claps'
-      : pattern === 'cough-test'
-      ? '3-coughs'
-      : '3-claps';
+  const id = pattern === 'cough-test' ? '3-coughs' : '3-claps';
   return {
     id,
     label:
@@ -119,6 +115,7 @@ function getFallbackTrigger(pattern: PatternMode): ResolvedTrigger {
     mode: 'impulse',
     thresholdOverride: null,
     spectralFingerprint: null,
+    sampleAvgIntervalMs: null,
     phrase: null,
     triggerType: 'preset',
     registered: true,
@@ -140,6 +137,8 @@ export function useAudioDetector({
   const [isListening, setIsListening] = useState(false);
   const [micStatus, setMicStatus] = useState<MicStatus>('idle');
   const [spikeCount, setSpikeCount] = useState(0);
+  const [speechMatchCount, setSpeechMatchCount] = useState(0);
+  const [lastHeardTranscript, setLastHeardTranscript] = useState('');
   const [peakLevel, setPeakLevel] = useState(0);
   const [noiseFloor, setNoiseFloor] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
@@ -148,11 +147,12 @@ export function useAudioDetector({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafIdRef = useRef<number | null>(null);
+  const windowTimerRef = useRef<number | null>(null);
   const speechRef = useRef<SpeechRecognitionLike | null>(null);
   const wantSpeechRef = useRef(false);
   const isListeningRef = useRef(false);
 
-  // Mutable refs for animation/speech loops without restarting mic stream
+  // Mutable refs for animation/speech loops without restarting streams
   const thresholdRef = useRef(threshold);
   const patternRef = useRef(pattern);
   const activeTriggerRef = useRef<ResolvedTrigger | undefined>(activeTrigger);
@@ -169,6 +169,7 @@ export function useAudioDetector({
   const waveformRef = useRef<Float32Array>(new Float32Array(WAVEFORM_BARS));
   const pausedForAlertRef = useRef(false);
   const displayedCountRef = useRef(0);
+  const displayedSpeechRef = useRef(0);
 
   thresholdRef.current = threshold;
   patternRef.current = pattern;
@@ -183,6 +184,13 @@ export function useAudioDetector({
     if (displayedCountRef.current !== count) {
       displayedCountRef.current = count;
       setSpikeCount(count);
+    }
+  }, []);
+
+  const updateSpeechCount = useCallback((count: number) => {
+    if (displayedSpeechRef.current !== count) {
+      displayedSpeechRef.current = count;
+      setSpeechMatchCount(count);
     }
   }, []);
 
@@ -202,10 +210,18 @@ export function useAudioDetector({
     }
   }, []);
 
+  const clearWindowTimer = useCallback(() => {
+    if (windowTimerRef.current !== null) {
+      window.clearInterval(windowTimerRef.current);
+      windowTimerRef.current = null;
+    }
+  }, []);
+
   const resetSpikes = useCallback(() => {
     triggerStatesRef.current.clear();
     updateDisplayedCount(0);
-  }, [updateDisplayedCount]);
+    updateSpeechCount(0);
+  }, [updateDisplayedCount, updateSpeechCount]);
 
   const getRuntimeState = (id: string): TriggerRuntimeState => {
     let state = triggerStatesRef.current.get(id);
@@ -218,7 +234,6 @@ export function useAudioDetector({
 
   const getArmedTriggerList = useCallback((): ResolvedTrigger[] => {
     if (Array.isArray(enabledTriggersRef.current)) {
-      // Strict gating: never fall back to presets when enabledTriggers is explicitly provided
       return enabledTriggersRef.current.filter((t) => t.registered);
     }
     if (activeTriggerRef.current) {
@@ -238,19 +253,23 @@ export function useAudioDetector({
       isPrimaryDisplay: boolean,
       repeatHits = 1
     ): boolean => {
-      // Enforce realistic inter-spike timing window
       const prev = state.timestamps[state.timestamps.length - 1];
+      const effectiveMinInterval =
+        trigger.mode === 'phrase'
+          ? SPEECH_MATCH_DEBOUNCE_MS
+          : trigger.minIntervalMs;
+
       if (prev !== undefined) {
         const gap = now - prev;
-        if (gap < trigger.minIntervalMs) {
+        if (gap < effectiveMinInterval) {
           console.debug(
-            `[Ping][rejected] "${trigger.label}" too fast (${Math.round(gap)}ms < ${trigger.minIntervalMs}ms)`
+            `[Ping][rejected] "${trigger.label}" too fast (${Math.round(gap)}ms < ${effectiveMinInterval}ms)`
           );
           return false;
         }
         if (gap > trigger.maxIntervalMs) {
           console.debug(
-            `[Ping][reset] "${trigger.label}" gap exceeded (${Math.round(gap)}ms > ${trigger.maxIntervalMs}ms), starting new sequence`
+            `[Ping][reset] "${trigger.label}" window expired (${Math.round(gap)}ms > ${trigger.maxIntervalMs}ms), resetting counter`
           );
           state.timestamps = [];
         }
@@ -263,27 +282,105 @@ export function useAudioDetector({
       state.timestamps = recent;
       state.lastSpikeTime = now;
 
+      const clampedCount = Math.min(trigger.requiredSpikes, recent.length);
       if (isPrimaryDisplay) {
-        updateDisplayedCount(Math.min(trigger.requiredSpikes, recent.length));
+        updateDisplayedCount(clampedCount);
       }
-      onSpikeRef.current(
-        Math.min(trigger.requiredSpikes, recent.length),
-        trigger.requiredSpikes,
-        scoreOrPeak,
-        trigger
-      );
+      if (trigger.mode === 'phrase') {
+        updateSpeechCount(clampedCount);
+      }
+
+      onSpikeRef.current(clampedCount, trigger.requiredSpikes, scoreOrPeak, trigger);
 
       if (recent.length >= trigger.requiredSpikes) {
         pausedForAlertRef.current = true;
         triggerStatesRef.current.clear();
         updateDisplayedCount(trigger.requiredSpikes);
+        if (trigger.mode === 'phrase') {
+          updateSpeechCount(trigger.requiredSpikes);
+        }
         onTriggeredRef.current(trigger.legacyPattern, trigger);
         return true;
       }
       return false;
     },
-    [updateDisplayedCount]
+    [updateDisplayedCount, updateSpeechCount]
   );
+
+  // Silent Screen Tap Pattern handler — completely independent of microphone
+  const registerScreenTap = useCallback((): boolean => {
+    if (!isListeningRef.current || pausedForAlertRef.current) {
+      return false;
+    }
+    const armed = getArmedTriggerList();
+    const tapTriggers = armed.filter((t) => t.mode === 'tap' && t.registered);
+    if (tapTriggers.length === 0) {
+      return false;
+    }
+
+    const now = performance.now();
+    const primaryId = activeTriggerRef.current?.id || armed[0]?.id;
+    let triggered = false;
+    let matchedAny = false;
+
+    for (const trig of tapTriggers) {
+      const state = getRuntimeState(trig.id);
+      if (
+        state.timestamps.length > 0 &&
+        now - state.timestamps[0] > trig.windowMs
+      ) {
+        state.timestamps = [];
+      }
+      const prev = state.timestamps[state.timestamps.length - 1];
+      if (prev !== undefined && now - prev < trig.minIntervalMs) {
+        continue;
+      }
+      matchedAny = true;
+      const fired = registerMatchForTrigger(
+        trig,
+        state,
+        1,
+        now,
+        trig.id === primaryId
+      );
+      if (fired) {
+        triggered = true;
+        stopSpeech();
+        break;
+      }
+    }
+
+    if (matchedAny) {
+      triggerHaptic(35);
+    }
+    return triggered;
+  }, [getArmedTriggerList, registerMatchForTrigger, stopSpeech]);
+
+  // Periodically expire phrase & tap counters even when audio loop is disabled
+  const startWindowExpiryLoop = useCallback(() => {
+    clearWindowTimer();
+    windowTimerRef.current = window.setInterval(() => {
+      if (!isListeningRef.current || pausedForAlertRef.current) return;
+      const now = performance.now();
+      const armed = getArmedTriggerList();
+      const primaryId = activeTriggerRef.current?.id || armed[0]?.id;
+      for (const trig of armed) {
+        if (trig.mode !== 'phrase' && trig.mode !== 'tap') continue;
+        const state = triggerStatesRef.current.get(trig.id);
+        if (!state || state.timestamps.length === 0) continue;
+        const kept = state.timestamps.filter((t) => now - t <= trig.windowMs);
+        if (kept.length !== state.timestamps.length) {
+          state.timestamps = kept;
+          if (trig.id === primaryId) {
+            updateDisplayedCount(kept.length);
+          }
+          if (trig.mode === 'phrase') {
+            updateSpeechCount(kept.length);
+          }
+        }
+      }
+    }, 250);
+  }, [clearWindowTimer, getArmedTriggerList, updateDisplayedCount, updateSpeechCount]);
 
   const startSpeechIfNeeded = useCallback(() => {
     const armed = getArmedTriggerList();
@@ -297,21 +394,22 @@ export function useAudioDetector({
 
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
-      console.debug(
-        '[Ping][speech] Web Speech API is unavailable in this browser; spoken triggers are not armed.'
-      );
+      const msg =
+        'Speech recognition is unavailable in this browser. Use Chrome or Edge for Spoken Word triggers.';
+      setMicError(msg);
+      console.debug(`[Ping][speech] ${msg}`);
       stopSpeech();
       return;
     }
 
     if (speechRef.current) {
-      return; // Already running
+      return;
     }
 
     wantSpeechRef.current = true;
     const rec = new Ctor();
     rec.continuous = true;
-    rec.interimResults = false; // Strictly ignore interim matches
+    rec.interimResults = false; // Strictly ignore interim results for counting
     rec.maxAlternatives = 1;
     rec.lang = navigator.language || 'en-US';
 
@@ -334,7 +432,7 @@ export function useAudioDetector({
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
         if (!result || !result.isFinal) {
-          console.debug('[Ping][speech][rejected] Ignored interim speech result');
+          console.debug('[Ping][speech][rejected] Ignored interim result');
           continue;
         }
         const alt = result[0];
@@ -344,7 +442,10 @@ export function useAudioDetector({
         const confidence =
           typeof alt.confidence === 'number' ? alt.confidence : 0;
 
-        // Ignore low-confidence matches when browser provides confidence (> 0)
+        if (transcript) {
+          setLastHeardTranscript(transcript);
+        }
+
         if (confidence > 0 && confidence < strictCfg.speechMinConfidence) {
           console.debug(
             `[Ping][speech][rejected] Low confidence (${confidence.toFixed(2)} < ${strictCfg.speechMinConfidence.toFixed(2)}) for "${transcript}"`
@@ -358,18 +459,18 @@ export function useAudioDetector({
         for (const trig of activePhraseTriggers) {
           if (!trig.phrase) continue;
           const hits = countPhraseOccurrences(transcript, trig.phrase);
-          if (hits === 0) {
-            continue;
-          }
-          matchedAny = true;
+          if (hits === 0) continue;
+
+          // Enforce 400ms debounce when a single spoken phrase fires repeatedly
           const state = getRuntimeState(trig.id);
+          matchedAny = true;
           const fired = registerMatchForTrigger(
             trig,
             state,
             confidence || 1,
             now,
             trig.id === primaryId,
-            hits
+            Math.min(hits, trig.requiredSpikes)
           );
           triggerHaptic(55);
           if (fired) {
@@ -380,7 +481,7 @@ export function useAudioDetector({
 
         if (!matchedAny) {
           console.debug(
-            `[Ping][speech][rejected] No exact trigger phrase in "${transcript}"`
+            `[Ping][speech][rejected] No exact spoken word match in "${transcript}"`
           );
         }
       }
@@ -393,6 +494,9 @@ export function useAudioDetector({
       }
       if (err === 'not-allowed' || err === 'service-not-allowed') {
         wantSpeechRef.current = false;
+        setMicError(
+          'Microphone permission denied for Spoken Word recognition.'
+        );
       }
     };
 
@@ -430,6 +534,7 @@ export function useAudioDetector({
       pausedForAlertRef.current = paused;
       triggerStatesRef.current.clear();
       updateDisplayedCount(0);
+      updateSpeechCount(0);
       if (paused) {
         stopSpeech();
       } else {
@@ -439,12 +544,13 @@ export function useAudioDetector({
         }
       }
     },
-    [startSpeechIfNeeded, stopSpeech, updateDisplayedCount]
+    [startSpeechIfNeeded, stopSpeech, updateDisplayedCount, updateSpeechCount]
   );
 
   const stop = useCallback(() => {
     isListeningRef.current = false;
     stopSpeech();
+    clearWindowTimer();
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
@@ -465,9 +571,11 @@ export function useAudioDetector({
     setIsListening(false);
     setMicStatus('idle');
     updateDisplayedCount(0);
+    updateSpeechCount(0);
+    setLastHeardTranscript('');
     setPeakLevel(0);
     setNoiseFloor(0);
-  }, [stopSpeech, updateDisplayedCount]);
+  }, [clearWindowTimer, stopSpeech, updateDisplayedCount, updateSpeechCount]);
 
   const start = useCallback(async (): Promise<boolean> => {
     setMicError(null);
@@ -476,13 +584,53 @@ export function useAudioDetector({
     const armedCheck = getArmedTriggerList();
     if (armedCheck.length === 0) {
       const msg =
-        'No registered trigger is ready. Record a sample fingerprint or enter a spoken phrase in Settings before arming.';
+        'No trigger is ready. Add a Saved Sound Sample, Spoken Word Phrase, or Screen Tap Pattern in Settings.';
       setMicError(msg);
       setMicStatus('error');
       onPermissionRef.current?.('error', msg);
       return false;
     }
 
+    const hasSoundTrigger = armedCheck.some(
+      (t) => t.mode === 'impulse' || t.mode === 'sustained'
+    );
+    const hasPhraseTrigger = armedCheck.some((t) => t.mode === 'phrase');
+    const hasOnlyTapTriggers = !hasSoundTrigger && !hasPhraseTrigger;
+
+    // Type C only: silent Screen Tap Pattern — completely independent of microphone
+    if (hasOnlyTapTriggers) {
+      isListeningRef.current = true;
+      setIsListening(true);
+      setMicStatus('listening');
+      startWindowExpiryLoop();
+      onPermissionRef.current?.('listening');
+      return true;
+    }
+
+    // Type A only: Spoken Word Phrase — completely disable volume / spectral impulse detector!
+    if (hasPhraseTrigger && !hasSoundTrigger) {
+      const Ctor = getSpeechRecognitionCtor();
+      if (!Ctor) {
+        const msg =
+          'Web Speech API is unavailable in this browser. Use Chrome or Edge for Spoken Word triggers.';
+        setMicError(msg);
+        setMicStatus('error');
+        onPermissionRef.current?.('error', msg);
+        return false;
+      }
+
+      isListeningRef.current = true;
+      setIsListening(true);
+      setMicStatus('listening');
+      setLastHeardTranscript('');
+      updateSpeechCount(0);
+      startWindowExpiryLoop();
+      startSpeechIfNeeded();
+      onPermissionRef.current?.('listening');
+      return true;
+    }
+
+    // Type B (or mixed Sound + Spoken Word): start Web Audio analyser strictly for sound triggers
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices ||
@@ -534,10 +682,13 @@ export function useAudioDetector({
       isListeningRef.current = true;
       setIsListening(true);
       setMicStatus('listening');
+      startWindowExpiryLoop();
       onPermissionRef.current?.('listening');
 
-      // Start Web Speech API strictly for registered spoken-phrase triggers
-      startSpeechIfNeeded();
+      // Also start Web Speech API strictly for any enabled Spoken Word triggers
+      if (hasPhraseTrigger) {
+        startSpeechIfNeeded();
+      }
 
       let frameCounter = 0;
 
@@ -567,7 +718,6 @@ export function useAudioDetector({
         const rms = Math.sqrt(sumSq / timeDomain.length);
         const level = Math.min(1, Math.max(maxAbs, rms * 1.4));
 
-        // Adaptive background noise floor
         if (level < thresholdRef.current * 0.9) {
           noiseFloorRef.current = noiseFloorRef.current * 0.96 + rms * 0.04;
         }
@@ -599,6 +749,11 @@ export function useAudioDetector({
           let spikedThisFrame = false;
 
           for (const trig of list) {
+            // Zero cross-triggering: ignore phrase and tap triggers in audio loop!
+            if (trig.mode !== 'impulse' && trig.mode !== 'sustained') {
+              continue;
+            }
+
             const state = getRuntimeState(trig.id);
             const isPrimary = trig.id === primaryId;
 
@@ -614,11 +769,6 @@ export function useAudioDetector({
               }
             }
 
-            // Spoken phrase triggers are handled solely by Web Speech API
-            if (trig.mode === 'phrase') {
-              continue;
-            }
-
             const baseThreshold =
               typeof trig.thresholdOverride === 'number'
                 ? trig.thresholdOverride
@@ -629,7 +779,6 @@ export function useAudioDetector({
               Math.max(baseThreshold, noiseFloorRef.current * 2.0)
             );
 
-            // Check energy + sustained/debounce gate first
             let candidate = false;
             if (trig.mode === 'sustained') {
               const sustainedMs = trig.sustainedMs ?? 240;
@@ -655,12 +804,12 @@ export function useAudioDetector({
 
             if (!candidate) continue;
 
-            // Strict spectral matching (never fire on volume alone!)
+            // Strict spectral matching (zero volume-only fallback!)
             let matchScore = 0;
             if (trig.isCustom) {
               if (!hasValidFingerprint(trig.spectralFingerprint)) {
                 console.debug(
-                  `[Ping][rejected] Custom trigger "${trig.label}" has no spectral fingerprint — refusing volume fallback.`
+                  `[Ping][rejected] Custom sound trigger "${trig.label}" has no saved sound sample — refusing volume fallback.`
                 );
                 continue;
               }
@@ -675,9 +824,9 @@ export function useAudioDetector({
                 trig.spectralFingerprint!
               );
               if (matchScore < strictCfg.cosineThreshold) {
-                state.lastSpikeTime = now; // Prevent flooding console on sustained noise
+                state.lastSpikeTime = now;
                 console.debug(
-                  `[Ping][rejected] Near-miss for "${trig.label}" (cosine ${matchScore.toFixed(3)} < ${strictCfg.cosineThreshold.toFixed(2)}, level ${level.toFixed(2)})`
+                  `[Ping][rejected] Near-miss for "${trig.label}" (sample match ${matchScore.toFixed(3)} < ${strictCfg.cosineThreshold.toFixed(2)}, level ${level.toFixed(2)})`
                 );
                 continue;
               }
@@ -739,9 +888,11 @@ export function useAudioDetector({
     getArmedTriggerList,
     registerMatchForTrigger,
     startSpeechIfNeeded,
+    startWindowExpiryLoop,
     stop,
     stopSpeech,
     updateDisplayedCount,
+    updateSpeechCount,
   ]);
 
   useEffect(() => {
@@ -754,6 +905,8 @@ export function useAudioDetector({
     isListening,
     micStatus,
     spikeCount,
+    speechMatchCount,
+    lastHeardTranscript,
     peakLevel,
     noiseFloor,
     micError,
@@ -761,6 +914,7 @@ export function useAudioDetector({
     start,
     stop,
     resetSpikes,
+    registerScreenTap,
     setPaused,
   };
 }

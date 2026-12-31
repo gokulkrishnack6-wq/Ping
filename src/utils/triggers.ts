@@ -40,7 +40,7 @@ export const STRICTNESS_PROFILES: Record<MatchStrictness, StrictnessConfig> = {
     cosineThreshold: 0.92,
     speechMinConfidence: 0.85,
     presetSpectralScoreMin: 0.82,
-    description: 'Near-exact spectral or spoken phrase match',
+    description: 'Near-exact saved sample or spoken word match',
   },
 };
 
@@ -54,7 +54,7 @@ export function getStrictnessConfig(
 }
 
 export interface TriggerPreset {
-  id: '3-claps' | '3-snaps' | '3-coughs' | '3-taps' | '2-whistles';
+  id: '3-claps' | '3-snaps' | '3-coughs' | '3-taps' | '2-whistles' | 'screen-tap';
   label: string;
   subtitle: string;
   unitLabel: string;
@@ -63,7 +63,7 @@ export interface TriggerPreset {
   debounceMs: number;
   minIntervalMs: number;
   maxIntervalMs: number;
-  mode: 'impulse' | 'sustained';
+  mode: 'impulse' | 'sustained' | 'tap';
   sustainedMs?: number;
   legacyPattern: PatternMode;
 }
@@ -135,6 +135,19 @@ export const BUILT_IN_TRIGGERS: TriggerPreset[] = [
     sustainedMs: 240,
     legacyPattern: '2-claps',
   },
+  {
+    id: 'screen-tap',
+    label: '3 Screen Taps',
+    subtitle: 'Tap monitoring area 3× rapidly to trigger SOS',
+    unitLabel: 'TAP',
+    requiredSpikes: 3,
+    windowMs: 2200,
+    debounceMs: 100,
+    minIntervalMs: 100,
+    maxIntervalMs: 1100,
+    mode: 'tap',
+    legacyPattern: '3-claps',
+  },
 ];
 
 export interface ResolvedTrigger {
@@ -147,15 +160,28 @@ export interface ResolvedTrigger {
   debounceMs: number;
   minIntervalMs: number;
   maxIntervalMs: number;
-  mode: 'impulse' | 'sustained' | 'phrase';
+  mode: 'impulse' | 'sustained' | 'phrase' | 'tap';
   sustainedMs?: number;
   thresholdOverride?: number | null;
   spectralFingerprint?: number[] | null;
+  sampleAvgIntervalMs?: number | null;
   phrase?: string | null;
   triggerType: 'preset' | CustomTriggerType;
   registered: boolean;
   legacyPattern: PatternMode;
   isCustom: boolean;
+}
+
+export function getTriggerMethodLabel(
+  trigger: Pick<ResolvedTrigger, 'mode' | 'triggerType'>
+): 'Spoken Word Phrase' | 'Saved Sound Sample' | 'Screen Tap Pattern' {
+  if (trigger.mode === 'phrase' || trigger.triggerType === 'phrase') {
+    return 'Spoken Word Phrase';
+  }
+  if (trigger.mode === 'tap' || trigger.triggerType === 'tap') {
+    return 'Screen Tap Pattern';
+  }
+  return 'Saved Sound Sample';
 }
 
 export function hasValidFingerprint(fp?: number[] | null): boolean {
@@ -176,6 +202,9 @@ export function hasValidPhrase(phrase?: string | null): boolean {
 export function isCustomTriggerRegistered(
   custom: CustomTriggerConfig
 ): boolean {
+  if (custom.triggerType === 'tap') {
+    return true;
+  }
   if (custom.triggerType === 'phrase') {
     return hasValidPhrase(custom.phrase);
   }
@@ -190,6 +219,31 @@ export function isCustomTriggerRegistered(
 
 function customToResolved(custom: CustomTriggerConfig): ResolvedTrigger {
   const count = custom.repeatCount;
+
+  if (custom.triggerType === 'tap') {
+    const tapCount = Math.min(5, Math.max(2, count));
+    return {
+      id: custom.id,
+      label: custom.name,
+      subtitle: `Tap monitoring area ${tapCount}× rapidly to trigger SOS`,
+      unitLabel: 'TAP',
+      requiredSpikes: tapCount,
+      windowMs: Math.max(2000, tapCount * 900),
+      debounceMs: 100,
+      minIntervalMs: 100,
+      maxIntervalMs: 1100,
+      mode: 'tap',
+      thresholdOverride: null,
+      spectralFingerprint: null,
+      sampleAvgIntervalMs: null,
+      phrase: null,
+      triggerType: 'tap',
+      registered: true,
+      legacyPattern: tapCount === 2 ? '2-claps' : '3-claps',
+      isCustom: true,
+    };
+  }
+
   const isPhrase =
     custom.triggerType === 'phrase' ||
     (!custom.triggerType &&
@@ -197,27 +251,62 @@ function customToResolved(custom: CustomTriggerConfig): ResolvedTrigger {
       !hasValidFingerprint(custom.spectralFingerprint));
   const registered = isCustomTriggerRegistered(custom);
 
+  if (isPhrase) {
+    return {
+      id: custom.id,
+      label: custom.name,
+      subtitle: registered
+        ? `Say "${(custom.phrase || '').trim()}" ${count > 1 ? `(${count}×)` : ''} to trigger SOS`
+        : `${custom.name} — enter spoken word phrase in Settings`,
+      unitLabel: 'WORD',
+      requiredSpikes: count,
+      windowMs: Math.max(3000, count * 2200),
+      debounceMs: 400,
+      minIntervalMs: 400,
+      maxIntervalMs: 3200,
+      mode: 'phrase',
+      thresholdOverride: null,
+      spectralFingerprint: null,
+      sampleAvgIntervalMs: null,
+      phrase: hasValidPhrase(custom.phrase) ? custom.phrase!.trim() : null,
+      triggerType: 'phrase',
+      registered,
+      legacyPattern: count === 2 ? '2-claps' : '3-claps',
+      isCustom: true,
+    };
+  }
+
+  // Recorded sound sample trigger with optional peak timing calibration
+  const avgInterval =
+    typeof custom.sampleAvgIntervalMs === 'number' &&
+    Number.isFinite(custom.sampleAvgIntervalMs) &&
+    custom.sampleAvgIntervalMs > 120
+      ? custom.sampleAvgIntervalMs
+      : null;
+  const maxIntervalMs = avgInterval
+    ? Math.min(2000, Math.max(900, Math.round(avgInterval * 2.1)))
+    : 1200;
+
   return {
     id: custom.id,
     label: custom.name,
     subtitle: registered
-      ? isPhrase
-        ? `Say "${(custom.phrase || '').trim()}" ${count > 1 ? `(${count}×)` : ''} to trigger SOS`
-        : `${custom.name} (strict sample match) to trigger SOS`
-      : `${custom.name} — reference required before arming`,
-    unitLabel: isPhrase ? 'WORD' : 'MATCH',
+      ? `${custom.name} (${count}× saved sample) to trigger SOS`
+      : `${custom.name} — record a sound sample before arming`,
+    unitLabel: 'MATCH',
     requiredSpikes: count,
-    windowMs: Math.max(2000, count * (isPhrase ? 2200 : 950)),
-    debounceMs: isPhrase ? 450 : 220,
-    minIntervalMs: isPhrase ? 350 : 160,
-    maxIntervalMs: isPhrase ? 2600 : 1150,
-    mode: isPhrase ? 'phrase' : 'impulse',
+    windowMs: Math.max(2200, count * Math.min(1200, maxIntervalMs)),
+    debounceMs: 220,
+    minIntervalMs: 160,
+    maxIntervalMs,
+    mode: 'impulse',
     thresholdOverride: custom.calibratedThreshold ?? null,
     spectralFingerprint: hasValidFingerprint(custom.spectralFingerprint)
       ? custom.spectralFingerprint!
       : null,
-    phrase: hasValidPhrase(custom.phrase) ? custom.phrase!.trim() : null,
-    triggerType: isPhrase ? 'phrase' : 'sound',
+    sampleAvgIntervalMs: avgInterval,
+    phrase: null,
+    triggerType: 'sound',
     registered,
     legacyPattern: count === 2 ? '2-claps' : '3-claps',
     isCustom: true,
@@ -235,8 +324,9 @@ export function resolveTriggerById(
       ...preset,
       thresholdOverride: null,
       spectralFingerprint: null,
+      sampleAvgIntervalMs: null,
       phrase: null,
-      triggerType: 'preset',
+      triggerType: preset.mode === 'tap' ? 'tap' : 'preset',
       registered: true,
       isCustom: false,
     };
@@ -255,6 +345,7 @@ export function resolveTriggerById(
         ...cough,
         thresholdOverride: null,
         spectralFingerprint: null,
+        sampleAvgIntervalMs: null,
         phrase: null,
         triggerType: 'preset',
         registered: true,
@@ -271,6 +362,7 @@ export function resolveTriggerById(
           : defaultPreset.subtitle,
       thresholdOverride: null,
       spectralFingerprint: null,
+      sampleAvgIntervalMs: null,
       phrase: null,
       triggerType: 'preset',
       registered: true,
@@ -282,7 +374,7 @@ export function resolveTriggerById(
   return {
     id,
     label: 'Unregistered Trigger',
-    subtitle: 'Reference required before arming',
+    subtitle: 'Saved sound sample or spoken phrase required before arming',
     unitLabel: 'MATCH',
     requiredSpikes: 3,
     windowMs: 2200,
@@ -292,6 +384,7 @@ export function resolveTriggerById(
     mode: 'impulse',
     thresholdOverride: null,
     spectralFingerprint: null,
+    sampleAvgIntervalMs: null,
     phrase: null,
     triggerType: 'sound',
     registered: false,
@@ -336,7 +429,7 @@ export function getHomeTriggerSubtitle(settings: PingSettings): string {
   const active = resolveActiveTrigger(settings);
   const enabled = getEnabledTriggers(settings);
   if (!active.registered && enabled.length === 0) {
-    return 'Reference required — record sample or set phrase in Settings';
+    return 'Setup required — add a saved sound sample or spoken word in Settings';
   }
   if (!active.registered && enabled.length > 0) {
     return `${enabled[0].label}${enabled.length > 1 ? ` (+${enabled.length - 1} more)` : ''} to trigger SOS`;
@@ -358,7 +451,6 @@ export function extractSpectralFingerprint(
   const totalBins = freqData.length;
   if (totalBins === 0 || bands <= 0) return [];
 
-  // Focus on ~80 Hz .. ~12 kHz (skip DC bin 0 & near-Nyquist hiss)
   const usableStart = Math.min(2, totalBins - 1);
   const usableEnd = Math.max(usableStart + bands, Math.floor(totalBins * 0.72));
   const span = Math.max(bands, usableEnd - usableStart);
@@ -415,7 +507,7 @@ export function cosineSimilarity(a: number[], b: number[]): number {
 }
 
 /**
- * Computes a spectral shape compatibility score (0..1) for built-in presets
+ * Computes a spectral shape compatibility score (0..1) for built-in sound presets
  * so generic loud noises (door slams, bass thumps, fans, distant rumble) are
  * rejected instead of firing solely on volume.
  */
@@ -432,11 +524,8 @@ export function scorePresetSpectrum(
     const start = Math.max(1, Math.floor((loHz / nyquist) * n));
     const end = Math.min(n, Math.max(start + 1, Math.ceil((hiHz / nyquist) * n)));
     let sum = 0;
-    let peak = 0;
     for (let i = start; i < end; i++) {
-      const v = freqData[i] / 255;
-      sum += v;
-      if (v > peak) peak = v;
+      sum += freqData[i] / 255;
     }
     return sum / (end - start);
   };
@@ -461,29 +550,24 @@ export function scorePresetSpectrum(
 
   switch (presetId) {
     case '3-claps': {
-      // Claps carry strong broadband mid + high-mid energy vs sub-bass rumble.
       const clapShare = (mid + highMid) / total;
       const rumblePenalty = subLow / total > 0.48 ? 0.35 : 0;
       return Math.max(0, Math.min(1, clapShare * 1.45 - rumblePenalty));
     }
     case '3-snaps': {
-      // Finger snaps peak sharply in high-mid / high frequencies.
       const snapShare = (highMid + high * 0.9) / total;
       const lowPenalty = (subLow + lowMid) / total > 0.55 ? 0.35 : 0;
       return Math.max(0, Math.min(1, snapShare * 1.65 - lowPenalty));
     }
     case '3-coughs': {
-      // Coughs concentrate energy in low-mid and mid vocal bands.
       const coughShare = (lowMid + mid) / total;
       return Math.max(0, Math.min(1, coughShare * 1.35));
     }
     case '3-taps': {
-      // Table/phone taps are crisp low-mid knocks with measurable mid transient.
       const tapShare = (subLow * 0.55 + lowMid + mid * 0.8) / total;
       return Math.max(0, Math.min(1, tapShare * 1.25));
     }
     case '2-whistles': {
-      // Whistles are narrowband tonal peaks between 900 Hz and 4200 Hz.
       const tonalPeak = bandPeak(900, 4200);
       const tonalAvg = bandAvg(900, 4200) + 1e-5;
       const crest = tonalPeak / tonalAvg;
@@ -497,31 +581,44 @@ export function scorePresetSpectrum(
   }
 }
 
-export function normalizeSpeechText(text: string): string {
-  return text
+/**
+ * Splits text into lowercase alphanumeric tokens, stripping all punctuation.
+ */
+export function tokenizeSpeech(text: string): string[] {
+  const cleaned = text
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
-    .replace(/\s+/g, ' ')
     .trim();
+  if (!cleaned) return [];
+  return cleaned.split(/\s+/).filter(Boolean);
 }
 
 /**
- * Counts exact word-boundary matches of `targetPhrase` inside `transcript`.
- * Prevents partial matches like "mom" inside "moment" or "mommy".
+ * Counts exact token (or exact token-sequence) matches of `targetPhrase` inside `transcript`.
+ * E.g. "mom" matches "mom" only — never "dad", "mama", "moment", or background speech.
  */
 export function countPhraseOccurrences(
   transcript: string,
   targetPhrase: string
 ): number {
-  const normText = normalizeSpeechText(transcript);
-  const normTarget = normalizeSpeechText(targetPhrase);
-  if (!normText || !normTarget) return 0;
+  const tokens = tokenizeSpeech(transcript);
+  const targetTokens = tokenizeSpeech(targetPhrase);
+  if (tokens.length === 0 || targetTokens.length === 0) return 0;
 
-  const escaped = normTarget.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const regex = new RegExp(`(?:^|\\s)${escaped}(?=\\s|$)`, 'g');
   let count = 0;
-  while (regex.exec(normText) !== null) {
-    count += 1;
+  const targetLen = targetTokens.length;
+  for (let i = 0; i <= tokens.length - targetLen; i++) {
+    let matched = true;
+    for (let j = 0; j < targetLen; j++) {
+      if (tokens[i + j] !== targetTokens[j]) {
+        matched = false;
+        break;
+      }
+    }
+    if (matched) {
+      count += 1;
+      i += targetLen - 1; // Non-overlapping exact sequence count
+    }
   }
   return count;
 }
@@ -540,188 +637,252 @@ export interface SampleCalibrationResult {
   peak: number;
   calibratedThreshold: number;
   spectralFingerprint: number[] | null;
+  avgIntervalMs: number | null;
+  durationMs: number;
   error?: string;
 }
 
-/**
- * Captures a short microphone audio snippet (~2.2s) to measure peak energy,
- * derive a suggested threshold, AND extract an averaged L2-normalized spectral
- * fingerprint via AnalyserNode for strict cosine-similarity matching.
- * Always stops the microphone stream when finished.
- */
-export async function recordAudioSample(
-  durationMs = 2200
-): Promise<SampleCalibrationResult> {
-  if (
-    typeof navigator === 'undefined' ||
-    !navigator.mediaDevices ||
-    !navigator.mediaDevices.getUserMedia
-  ) {
-    return {
-      ok: false,
-      peak: 0,
-      calibratedThreshold: 0.35,
-      spectralFingerprint: null,
-      error: 'Microphone API unavailable in this browser.',
-    };
-  }
+export interface SoundSampleRecorder {
+  start: (onElapsed?: (elapsedMs: number, liveLevel: number) => void) => Promise<{ ok: boolean; error?: string }>;
+  stop: () => SampleCalibrationResult;
+  cancel: () => void;
+}
 
+/**
+ * Manual Start / Stop sound sample recorder.
+ * Never auto-stops early — the user controls exactly when to finish recording.
+ * Saves normalized spectral profile + peak timing as a Saved Sound Sample.
+ */
+export function createSoundSampleRecorder(): SoundSampleRecorder {
   let stream: MediaStream | null = null;
   let ctx: AudioContext | null = null;
+  let rafId: number | null = null;
+  let startedAt = 0;
+  let maxPeak = 0;
+  let candidateFrames: { level: number; vec: number[]; at: number }[] = [];
+  let peakTimestamps: number[] = [];
+  let lastPeakAt = 0;
 
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: false,
-        noiseSuppression: false,
-        autoGainControl: false,
-      },
-    });
-
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext })
-        .webkitAudioContext;
-    if (!AudioCtx) {
-      throw new Error('Web Audio API is not supported in this browser.');
+  const cleanup = () => {
+    if (rafId !== null) {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
     }
-
-    ctx = new AudioCtx();
-    if (ctx.state === 'suspended') {
-      await ctx.resume();
-    }
-
-    const source = ctx.createMediaStreamSource(stream);
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 1024;
-    analyser.smoothingTimeConstant = 0.25;
-    source.connect(analyser);
-
-    const timeDomain = new Float32Array(analyser.fftSize);
-    const freqData = new Uint8Array(analyser.frequencyBinCount);
-    const accFingerprint = new Array<number>(FINGERPRINT_BANDS).fill(0);
-    let capturedFrames = 0;
-    let maxPeak = 0;
-
-    // Track loud frames separately so silence never dilutes the fingerprint
-    const candidateFrames: { level: number; vec: number[] }[] = [];
-
-    await new Promise<void>((resolve) => {
-      const start = performance.now();
-      const poll = () => {
-        analyser.getFloatTimeDomainData(timeDomain);
-        analyser.getByteFrequencyData(freqData);
-
-        let maxAbs = 0;
-        let sumSq = 0;
-        for (let i = 0; i < timeDomain.length; i++) {
-          const sample = Math.abs(timeDomain[i] || 0);
-          if (sample > maxAbs) maxAbs = sample;
-          sumSq += sample * sample;
-        }
-        const rms = Math.sqrt(sumSq / timeDomain.length);
-        const level = Math.min(1, Math.max(maxAbs, rms * 1.4));
-        if (level > maxPeak) maxPeak = level;
-
-        if (level >= 0.08) {
-          const vec = extractSpectralFingerprint(freqData, FINGERPRINT_BANDS);
-          candidateFrames.push({ level, vec });
-        }
-
-        if (performance.now() - start >= durationMs) {
-          resolve();
-          return;
-        }
-        window.requestAnimationFrame(poll);
-      };
-      window.requestAnimationFrame(poll);
-    });
-
-    if (maxPeak < 0.12 || candidateFrames.length === 0) {
-      return {
-        ok: false,
-        peak: maxPeak,
-        calibratedThreshold: 0.35,
-        spectralFingerprint: null,
-        error: 'Sample was too quiet. Record the exact trigger sound closer to the mic.',
-      };
-    }
-
-    // Average only frames within the top energy slice (>= 45% of peak)
-    const energyGate = maxPeak * 0.45;
-    for (const frame of candidateFrames) {
-      if (frame.level >= energyGate) {
-        for (let b = 0; b < FINGERPRINT_BANDS; b++) {
-          accFingerprint[b] += frame.vec[b] || 0;
-        }
-        capturedFrames += 1;
-      }
-    }
-
-    if (capturedFrames === 0) {
-      return {
-        ok: false,
-        peak: maxPeak,
-        calibratedThreshold: 0.35,
-        spectralFingerprint: null,
-        error: 'Could not isolate a clear trigger sound. Please try again.',
-      };
-    }
-
-    let normSq = 0;
-    const avgVec = accFingerprint.map((sum) => {
-      const v = sum / capturedFrames;
-      normSq += v * v;
-      return v;
-    });
-    const norm = Math.sqrt(normSq);
-    const spectralFingerprint =
-      norm > 1e-5
-        ? avgVec.map((v) => Number((v / norm).toFixed(4)))
-        : null;
-
-    if (!spectralFingerprint || !hasValidFingerprint(spectralFingerprint)) {
-      return {
-        ok: false,
-        peak: maxPeak,
-        calibratedThreshold: 0.35,
-        spectralFingerprint: null,
-        error: 'Could not compute spectral fingerprint. Please re-record.',
-      };
-    }
-
-    // Stricter threshold slightly below peak so weak background sounds stay rejected
-    const calibratedThreshold = Number(
-      Math.min(0.88, Math.max(0.2, maxPeak * 0.72)).toFixed(2)
-    );
-
-    return {
-      ok: true,
-      peak: Number(maxPeak.toFixed(2)),
-      calibratedThreshold,
-      spectralFingerprint,
-    };
-  } catch (err) {
-    const isDenied =
-      err instanceof Error &&
-      (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
-    return {
-      ok: false,
-      peak: 0,
-      calibratedThreshold: 0.35,
-      spectralFingerprint: null,
-      error: isDenied
-        ? 'Microphone permission denied. Allow mic access to record a sample.'
-        : err instanceof Error
-        ? err.message
-        : 'Could not record audio sample.',
-    };
-  } finally {
     if (stream) {
       stream.getTracks().forEach((t) => t.stop());
+      stream = null;
     }
     if (ctx) {
       void ctx.close().catch(() => {});
+      ctx = null;
     }
-  }
+  };
+
+  return {
+    async start(onElapsed) {
+      cleanup();
+      maxPeak = 0;
+      candidateFrames = [];
+      peakTimestamps = [];
+      lastPeakAt = 0;
+
+      if (
+        typeof navigator === 'undefined' ||
+        !navigator.mediaDevices ||
+        !navigator.mediaDevices.getUserMedia
+      ) {
+        return {
+          ok: false,
+          error: 'Microphone API unavailable in this browser.',
+        };
+      }
+
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          },
+        });
+
+        const AudioCtx =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext })
+            .webkitAudioContext;
+        if (!AudioCtx) {
+          cleanup();
+          return {
+            ok: false,
+            error: 'Web Audio API is not supported in this browser.',
+          };
+        }
+
+        ctx = new AudioCtx();
+        if (ctx.state === 'suspended') {
+          await ctx.resume();
+        }
+
+        const source = ctx.createMediaStreamSource(stream);
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 1024;
+        analyser.smoothingTimeConstant = 0.25;
+        source.connect(analyser);
+
+        const timeDomain = new Float32Array(analyser.fftSize);
+        const freqData = new Uint8Array(analyser.frequencyBinCount);
+        startedAt = performance.now();
+
+        const poll = () => {
+          if (!ctx || !stream) return;
+          analyser.getFloatTimeDomainData(timeDomain);
+          analyser.getByteFrequencyData(freqData);
+
+          let maxAbs = 0;
+          let sumSq = 0;
+          for (let i = 0; i < timeDomain.length; i++) {
+            const sample = Math.abs(timeDomain[i] || 0);
+            if (sample > maxAbs) maxAbs = sample;
+            sumSq += sample * sample;
+          }
+          const rms = Math.sqrt(sumSq / timeDomain.length);
+          const level = Math.min(1, Math.max(maxAbs, rms * 1.4));
+          const now = performance.now();
+          if (level > maxPeak) maxPeak = level;
+
+          if (level >= 0.08) {
+            const vec = extractSpectralFingerprint(freqData, FINGERPRINT_BANDS);
+            candidateFrames.push({ level, vec, at: now });
+          }
+
+          if (level >= 0.16 && now - lastPeakAt >= 180) {
+            peakTimestamps.push(now);
+            lastPeakAt = now;
+          }
+
+          onElapsed?.(now - startedAt, level);
+          rafId = window.requestAnimationFrame(poll);
+        };
+        rafId = window.requestAnimationFrame(poll);
+        return { ok: true };
+      } catch (err) {
+        cleanup();
+        const isDenied =
+          err instanceof Error &&
+          (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+        return {
+          ok: false,
+          error: isDenied
+            ? 'Microphone permission denied. Allow mic access to record a sound sample.'
+            : err instanceof Error
+            ? err.message
+            : 'Could not start recording.',
+        };
+      }
+    },
+
+    stop() {
+      const durationMs = startedAt > 0 ? Math.max(0, Math.round(performance.now() - startedAt)) : 0;
+      const peakSnapshot = maxPeak;
+      const framesSnapshot = candidateFrames;
+      const peaksSnapshot = peakTimestamps;
+      cleanup();
+
+      if (peakSnapshot < 0.12 || framesSnapshot.length === 0) {
+        return {
+          ok: false,
+          peak: peakSnapshot,
+          calibratedThreshold: 0.35,
+          spectralFingerprint: null,
+          avgIntervalMs: null,
+          durationMs,
+          error:
+            'Recording was too quiet. Tap Start Recording and perform your exact sound clearly, then tap Stop Recording.',
+        };
+      }
+
+      const energyGate = peakSnapshot * 0.45;
+      const acc = new Array<number>(FINGERPRINT_BANDS).fill(0);
+      let capturedFrames = 0;
+
+      for (const frame of framesSnapshot) {
+        if (frame.level >= energyGate) {
+          for (let b = 0; b < FINGERPRINT_BANDS; b++) {
+            acc[b] += frame.vec[b] || 0;
+          }
+          capturedFrames += 1;
+        }
+      }
+
+      if (capturedFrames === 0) {
+        return {
+          ok: false,
+          peak: peakSnapshot,
+          calibratedThreshold: 0.35,
+          spectralFingerprint: null,
+          avgIntervalMs: null,
+          durationMs,
+          error: 'Could not isolate a clear sound sample. Please record again.',
+        };
+      }
+
+      let normSq = 0;
+      const avgVec = acc.map((sum) => {
+        const v = sum / capturedFrames;
+        normSq += v * v;
+        return v;
+      });
+      const norm = Math.sqrt(normSq);
+      const spectralFingerprint =
+        norm > 1e-5
+          ? avgVec.map((v) => Number((v / norm).toFixed(4)))
+          : null;
+
+      if (!spectralFingerprint || !hasValidFingerprint(spectralFingerprint)) {
+        return {
+          ok: false,
+          peak: peakSnapshot,
+          calibratedThreshold: 0.35,
+          spectralFingerprint: null,
+          avgIntervalMs: null,
+          durationMs,
+          error: 'Could not save spectral profile. Please record again.',
+        };
+      }
+
+      // Compute average inter-peak timing when user recorded multiple impulses
+      let avgIntervalMs: number | null = null;
+      if (peaksSnapshot.length >= 2) {
+        let sumGap = 0;
+        let countGap = 0;
+        for (let i = 1; i < peaksSnapshot.length; i++) {
+          const gap = peaksSnapshot[i] - peaksSnapshot[i - 1];
+          if (gap >= 140 && gap <= 2500) {
+            sumGap += gap;
+            countGap += 1;
+          }
+        }
+        if (countGap > 0) {
+          avgIntervalMs = Math.round(sumGap / countGap);
+        }
+      }
+
+      const calibratedThreshold = Number(
+        Math.min(0.88, Math.max(0.2, peakSnapshot * 0.72)).toFixed(2)
+      );
+
+      return {
+        ok: true,
+        peak: Number(peakSnapshot.toFixed(2)),
+        calibratedThreshold,
+        spectralFingerprint,
+        avgIntervalMs,
+        durationMs,
+      };
+    },
+
+    cancel() {
+      cleanup();
+    },
+  };
 }

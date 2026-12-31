@@ -181,7 +181,9 @@ export function loadSettings(): PingSettings {
               name: t.name.trim(),
               repeatCount: t.repeatCount,
               triggerType:
-                t.triggerType === 'phrase' || t.triggerType === 'sound'
+                t.triggerType === 'phrase' ||
+                t.triggerType === 'sound' ||
+                t.triggerType === 'tap'
                   ? t.triggerType
                   : undefined,
               phrase:
@@ -201,6 +203,16 @@ export function loadSettings(): PingSettings {
                   ? Math.min(0.9, Math.max(0.1, t.calibratedThreshold))
                   : null,
               samplePeak: typeof t.samplePeak === 'number' ? t.samplePeak : null,
+              sampleAvgIntervalMs:
+                typeof t.sampleAvgIntervalMs === 'number' &&
+                Number.isFinite(t.sampleAvgIntervalMs)
+                  ? t.sampleAvgIntervalMs
+                  : null,
+              sampleDurationMs:
+                typeof t.sampleDurationMs === 'number' &&
+                Number.isFinite(t.sampleDurationMs)
+                  ? t.sampleDurationMs
+                  : null,
               sampleRecordedAt:
                 typeof t.sampleRecordedAt === 'string'
                   ? t.sampleRecordedAt

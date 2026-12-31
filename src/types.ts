@@ -6,11 +6,12 @@ export type BuiltInTriggerId =
   | '3-coughs'
   | '3-taps'
   | '2-whistles'
+  | 'screen-tap'
   | 'custom';
 
 export type MatchStrictness = 'standard' | 'high' | 'maximum';
 
-export type CustomTriggerType = 'sound' | 'phrase';
+export type CustomTriggerType = 'sound' | 'phrase' | 'tap';
 
 export interface CustomTriggerConfig {
   id: string;
@@ -21,6 +22,8 @@ export interface CustomTriggerConfig {
   spectralFingerprint?: number[] | null;
   calibratedThreshold?: number | null;
   samplePeak?: number | null;
+  sampleAvgIntervalMs?: number | null;
+  sampleDurationMs?: number | null;
   sampleRecordedAt?: string | null;
 }
 

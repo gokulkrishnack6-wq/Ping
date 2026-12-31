@@ -14,6 +14,7 @@ import { useAudioDetector } from './hooks/useAudioDetector';
 import {
   getEnabledTriggers,
   getHomeTriggerSubtitle,
+  getTriggerMethodLabel,
   resolveActiveTrigger,
 } from './utils/triggers';
 import { useGeolocation } from './hooks/useGeolocation';
@@ -717,6 +718,17 @@ export default function App() {
   const isArmed = phase === 'armed';
   const remainingClaps = Math.max(0, requiredSpikes - audio.spikeCount);
   const patternSubtitle = getHomeTriggerSubtitle(settings);
+  const activeMethodLabel = getTriggerMethodLabel(activeTrigger);
+  const hasTapTriggerArmed =
+    isArmed && enabledTriggers.some((t) => t.mode === 'tap');
+  const isPhraseActive = activeTrigger.mode === 'phrase';
+  const isTapOnlyActive = activeTrigger.mode === 'tap';
+  const isOnlyTapEnabled =
+    enabledTriggers.length > 0 &&
+    enabledTriggers.every((t) => t.mode === 'tap');
+  const isOnlyPhraseEnabled =
+    enabledTriggers.length > 0 &&
+    enabledTriggers.every((t) => t.mode === 'phrase');
 
   return (
     <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
@@ -791,8 +803,17 @@ export default function App() {
 
               {/* 2. Hero Listening Zone */}
               <section
-                className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-3"
-                aria-label="Acoustic monitor"
+                onClick={
+                  hasTapTriggerArmed
+                    ? () => {
+                        audio.registerScreenTap();
+                      }
+                    : undefined
+                }
+                className={`flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-3 ${
+                  hasTapTriggerArmed ? 'cursor-pointer select-none' : ''
+                }`}
+                aria-label="Monitoring trigger area"
               >
                 <div className="relative z-10 flex items-center justify-center">
                   {/* Subtle flanking waveform ticks */}
@@ -847,9 +868,20 @@ export default function App() {
 
                     <button
                       type="button"
-                      onClick={handleToggleArm}
+                      onClick={(e) => {
+                        if (hasTapTriggerArmed) {
+                          e.stopPropagation();
+                          audio.registerScreenTap();
+                          return;
+                        }
+                        void handleToggleArm();
+                      }}
                       aria-label={
-                        isArmed ? 'Stop monitoring' : 'Start monitoring'
+                        hasTapTriggerArmed
+                          ? 'Tap for Screen Tap Pattern'
+                          : isArmed
+                          ? 'Stop monitoring'
+                          : 'Start monitoring'
                       }
                       className={`relative z-10 w-[84px] h-[84px] rounded-full flex items-center justify-center transition-all active:scale-95 ${
                         isArmed
@@ -887,12 +919,17 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="relative z-10 flex flex-col gap-0.5">
+                <div className="relative z-10 flex flex-col items-center gap-1">
                   <h1 className="font-headline text-[20px] font-bold tracking-tight text-sand-beige leading-tight">
                     {isArmed
-                      ? 'Listening for your safety'
+                      ? isOnlyTapEnabled
+                        ? 'Tap screen to trigger SOS'
+                        : 'Listening for your safety'
                       : 'Tap to start monitoring'}
                   </h1>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-surface-container border border-outline text-[10.5px] font-semibold text-sand-beige">
+                    {activeMethodLabel}
+                  </span>
                   <p className="text-[13px] text-on-surface-variant">{patternSubtitle}</p>
                 </div>
 
@@ -903,24 +940,67 @@ export default function App() {
                 )}
               </section>
 
-              {/* 3. Compact Audio & Clap Card */}
+              {/* 3. Compact Trigger Monitor Card */}
               <article className="shrink-0 ping-wave-card rounded-2xl p-3.5 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between text-[10.5px] font-bold tracking-[0.08em] uppercase">
-                  <span className="text-on-surface-variant">AMBIENT SOUND</span>
+                  <span className="text-on-surface-variant">
+                    {isOnlyTapEnabled
+                      ? 'SCREEN TAP PATTERN'
+                      : isOnlyPhraseEnabled
+                      ? 'SPOKEN WORD PHRASE'
+                      : 'SAVED SOUND SAMPLE'}
+                  </span>
                   <span
                     className={isArmed ? 'text-sand-beige' : 'text-on-surface-variant'}
                   >
-                    {isArmed ? 'AUDIO ACTIVE' : 'AUDIO IDLE'}
+                    {isArmed
+                      ? isOnlyTapEnabled
+                        ? 'SILENT READY'
+                        : isOnlyPhraseEnabled
+                        ? 'SPEECH ACTIVE'
+                        : 'AUDIO ACTIVE'
+                      : isOnlyTapEnabled
+                      ? 'IDLE'
+                      : isOnlyPhraseEnabled
+                      ? 'SPEECH IDLE'
+                      : 'AUDIO IDLE'}
                   </span>
                 </div>
 
-                <Visualizer
-                  waveformRef={audio.waveformRef}
-                  threshold={settings.threshold}
-                  phase={phase}
-                  spikeCount={audio.spikeCount}
-                  isListening={audio.isListening}
-                />
+                {isPhraseActive || isOnlyPhraseEnabled ? (
+                  <div className="rounded-xl bg-surface/75 border border-outline px-3 py-2 flex flex-col gap-1 text-left">
+                    <div className="flex items-center justify-between gap-2 text-[11.5px]">
+                      <span className="font-semibold text-sand-beige tabular-nums">
+                        Matches: {audio.speechMatchCount} / {requiredSpikes}
+                      </span>
+                      <span className="text-[10.5px] text-on-surface-variant">
+                        Volume detector OFF
+                      </span>
+                    </div>
+                    <p className="text-[11.5px] text-on-surface-variant truncate">
+                      Last heard:{' '}
+                      <span className="text-sand-beige font-medium">
+                        {audio.lastHeardTranscript
+                          ? `"${audio.lastHeardTranscript}"`
+                          : '—'}
+                      </span>
+                    </p>
+                  </div>
+                ) : isTapOnlyActive ? (
+                  <div className="rounded-xl bg-surface/75 border border-outline px-3 py-2.5 text-center text-[12px] text-on-surface-variant">
+                    {isArmed
+                      ? 'Tap anywhere in the monitoring area above rapidly to trigger SOS (microphone off).'
+                      : 'Works silently without the microphone once started.'}
+                  </div>
+                ) : (
+                  <Visualizer
+                    waveformRef={audio.waveformRef}
+                    threshold={settings.threshold}
+                    phase={phase}
+                    spikeCount={audio.spikeCount}
+                    isListening={audio.isListening}
+                  />
+                )}
 
                 <div className="pt-2 border-t border-outline flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
@@ -929,7 +1009,7 @@ export default function App() {
                     </span>
                     <span className="text-[11px] text-on-surface-variant tabular-nums">
                       {audio.spikeCount > 0
-                        ? `Waiting for ${remainingClaps} more within 2.5s`
+                        ? `Waiting for ${remainingClaps} more`
                         : 'Ready'}
                     </span>
                   </div>

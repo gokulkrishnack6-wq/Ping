@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BatteryLow,
   Check,
@@ -8,6 +8,7 @@ import {
   Pencil,
   Plus,
   ShieldCheck,
+  Square,
   Trash2,
   Zap,
 } from 'lucide-react';
@@ -29,12 +30,14 @@ import {
 import { normalizePhone } from '../utils/dispatch';
 import {
   BUILT_IN_TRIGGERS,
+  createSoundSampleRecorder,
   getStrictnessConfig,
+  getTriggerMethodLabel,
   hasValidFingerprint,
   isCustomTriggerRegistered,
   isSpeechRecognitionSupported,
-  recordAudioSample,
   resolveTriggerById,
+  SoundSampleRecorder,
   STRICTNESS_PROFILES,
 } from '../utils/triggers';
 import {
@@ -127,12 +130,24 @@ export default function SettingsView({
   const [customFingerprint, setCustomFingerprint] = useState<number[] | null>(null);
   const [customCalibrated, setCustomCalibrated] = useState<number | null>(null);
   const [customSamplePeak, setCustomSamplePeak] = useState<number | null>(null);
+  const [customAvgIntervalMs, setCustomAvgIntervalMs] = useState<number | null>(null);
+  const [customDurationMs, setCustomDurationMs] = useState<number | null>(null);
   const [recordingSample, setRecordingSample] = useState(false);
+  const [recordingElapsedMs, setRecordingElapsedMs] = useState(0);
+  const [recordingLiveLevel, setRecordingLiveLevel] = useState(0);
+  const recorderRef = useRef<SoundSampleRecorder | null>(null);
   const [customError, setCustomError] = useState('');
   const [customSampleNote, setCustomSampleNote] = useState('');
   const speechSupported = isSpeechRecognitionSupported();
   const matchStrictness: MatchStrictness = settings.matchStrictness || 'high';
   const strictCfg = getStrictnessConfig(matchStrictness);
+
+  useEffect(() => {
+    return () => {
+      recorderRef.current?.cancel();
+      recorderRef.current = null;
+    };
+  }, []);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editName, setEditName] = useState('');
@@ -316,7 +331,7 @@ export default function SettingsView({
     const resolved = resolveTriggerById(id, customTriggers, settings.pattern);
     if (!resolved.registered) {
       setCustomError(
-        `"${resolved.label}" needs a registered sample fingerprint or spoken phrase before it can be armed.`
+        `"${resolved.label}" needs a Saved Sound Sample or Spoken Word Phrase before it can be armed.`
       );
       return;
     }
@@ -336,7 +351,7 @@ export default function SettingsView({
     const isEnabled = enabledTriggerIds.includes(id);
     if (!isEnabled && !resolvedCheck.registered) {
       setCustomError(
-        `"${resolvedCheck.label}" needs a registered sample fingerprint or spoken phrase before enabling.`
+        `"${resolvedCheck.label}" needs a Saved Sound Sample or Spoken Word Phrase before enabling.`
       );
       return;
     }
@@ -358,34 +373,71 @@ export default function SettingsView({
     });
   }
 
-  async function handleRecordSample() {
+  async function handleStartRecording() {
     setCustomError('');
-    setCustomSampleNote('Listening for 2.2 seconds… perform your exact trigger sound now.');
+    setCustomSampleNote('');
+    setRecordingElapsedMs(0);
+    setRecordingLiveLevel(0);
+
+    const recorder = createSoundSampleRecorder();
+    recorderRef.current = recorder;
+    const res = await recorder.start((elapsedMs, liveLevel) => {
+      setRecordingElapsedMs(elapsedMs);
+      setRecordingLiveLevel(liveLevel);
+    });
+    if (!res.ok) {
+      recorderRef.current = null;
+      setRecordingSample(false);
+      setCustomError(res.error || 'Could not start recording.');
+      return;
+    }
     setRecordingSample(true);
-    const result = await recordAudioSample(2200);
+  }
+
+  function handleStopRecording() {
+    const recorder = recorderRef.current;
+    if (!recorder) return;
+    recorderRef.current = null;
     setRecordingSample(false);
+    setRecordingLiveLevel(0);
+
+    const result = recorder.stop();
     if (result.ok && result.spectralFingerprint) {
       setCustomSamplePeak(result.peak);
       setCustomCalibrated(result.calibratedThreshold);
       setCustomFingerprint(result.spectralFingerprint);
+      setCustomAvgIntervalMs(result.avgIntervalMs);
+      setCustomDurationMs(result.durationMs);
+      const timingNote = result.avgIntervalMs
+        ? ` · avg gap ${result.avgIntervalMs} ms`
+        : '';
       setCustomSampleNote(
-        `Fingerprint captured · peak ${result.peak.toFixed(2)}, threshold ${result.calibratedThreshold.toFixed(2)} (${thresholdToDb(result.calibratedThreshold)}), strict match ≥ ${strictCfg.cosineThreshold.toFixed(2)}`
+        `Saved Sound Sample ready (${(result.durationMs / 1000).toFixed(1)}s) · peak ${result.peak.toFixed(2)}, threshold ${result.calibratedThreshold.toFixed(2)} (${thresholdToDb(result.calibratedThreshold)})${timingNote}`
       );
     } else {
       setCustomSampleNote('');
       setCustomFingerprint(null);
       setCustomCalibrated(null);
-      setCustomError(result.error || 'Could not capture spectral fingerprint.');
+      setCustomAvgIntervalMs(null);
+      setCustomDurationMs(null);
+      setCustomError(result.error || 'Could not save sound sample.');
     }
   }
 
   function handleSaveCustomTrigger() {
     setCustomError('');
+    if (recordingSample) {
+      setCustomError('Tap Stop Recording before saving your trigger.');
+      return;
+    }
+
     const name = customName.trim();
     if (name.length < 2) {
       setCustomError(
         customType === 'phrase'
-          ? 'Enter a label for this spoken trigger (e.g. "Call Mom").'
+          ? 'Enter a label for this spoken trigger (e.g. "Say Mom").'
+          : customType === 'tap'
+          ? 'Enter a label for this tap pattern (e.g. "3 Screen Taps").'
           : 'Enter a name for your custom trigger (e.g. "2 hard knocks").'
       );
       return;
@@ -399,28 +451,35 @@ export default function SettingsView({
       }
       if (!speechSupported) {
         setCustomError(
-          'Web Speech API is not supported in this browser. Switch to Chrome/Edge or use a Recorded Sound trigger.'
+          'Web Speech API is not supported in this browser. Switch to Chrome/Edge or use a Sound Sample / Screen Tap Pattern.'
         );
         return;
       }
-    } else {
+    } else if (customType === 'sound') {
       if (!hasValidFingerprint(customFingerprint)) {
         setCustomError(
-          'Strict matching requires recording a sound sample fingerprint before saving. No volume-only fallback is allowed.'
+          'Tap Start Recording, perform your exact sound, then tap Stop Recording to save a Sound Sample before saving.'
         );
         return;
       }
     }
 
+    const finalRepeat: 1 | 2 | 3 | 4 | 5 =
+      customType === 'tap'
+        ? (Math.min(5, Math.max(2, customRepeat)) as 2 | 3 | 4 | 5)
+        : customRepeat;
+
     const newTrigger: CustomTriggerConfig = {
       id: `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name,
-      repeatCount: customRepeat,
+      repeatCount: finalRepeat,
       triggerType: customType,
       phrase: customType === 'phrase' ? customPhrase.trim() : null,
       spectralFingerprint: customType === 'sound' ? customFingerprint : null,
       calibratedThreshold: customType === 'sound' ? customCalibrated : null,
       samplePeak: customType === 'sound' ? customSamplePeak : null,
+      sampleAvgIntervalMs: customType === 'sound' ? customAvgIntervalMs : null,
+      sampleDurationMs: customType === 'sound' ? customDurationMs : null,
       sampleRecordedAt:
         customType === 'sound' && customCalibrated !== null
           ? new Date().toISOString()
@@ -433,7 +492,7 @@ export default function SettingsView({
       customTriggers: nextCustom,
       activeTriggerId: newTrigger.id,
       enabledTriggerIds: nextEnabled,
-      pattern: customRepeat === 2 ? '2-claps' : '3-claps',
+      pattern: finalRepeat === 2 ? '2-claps' : '3-claps',
     });
     setCustomName('');
     setCustomPhrase('');
@@ -441,6 +500,9 @@ export default function SettingsView({
     setCustomFingerprint(null);
     setCustomCalibrated(null);
     setCustomSamplePeak(null);
+    setCustomAvgIntervalMs(null);
+    setCustomDurationMs(null);
+    setRecordingElapsedMs(0);
     setCustomSampleNote('');
     setShowCustomTriggerForm(false);
   }
@@ -773,6 +835,10 @@ export default function SettingsView({
                 {BUILT_IN_TRIGGERS.map((preset) => {
                   const isActive = activeTriggerId === preset.id;
                   const isEnabled = enabledTriggerIds.includes(preset.id);
+                  const methodBadge = getTriggerMethodLabel({
+                    mode: preset.mode,
+                    triggerType: preset.mode === 'tap' ? 'tap' : 'preset',
+                  });
                   return (
                     <div
                       key={preset.id}
@@ -802,11 +868,27 @@ export default function SettingsView({
                           {isActive && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[12.5px] font-semibold text-[#F2EFE9] truncate">
-                            {preset.label}
+                          <span className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                            <span className="text-[12.5px] font-semibold text-[#F2EFE9] truncate">
+                              {preset.label}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold border shrink-0 ${
+                                preset.mode === 'tap'
+                                  ? 'bg-primary-container/70 border-outline text-sand-beige'
+                                  : 'bg-[#0A0F0D]/70 border-[#2D423A] text-[#94A39B]'
+                              }`}
+                            >
+                              {methodBadge}
+                            </span>
                           </span>
                           <span className="block text-[10.5px] text-[#94A39B]">
-                            {preset.requiredSpikes}× {preset.mode === 'sustained' ? 'sustained' : 'impulse'}
+                            {preset.requiredSpikes}×{' '}
+                            {preset.mode === 'tap'
+                              ? 'silent screen taps'
+                              : preset.mode === 'sustained'
+                              ? 'sustained tone'
+                              : 'sound sample match'}
                           </span>
                         </span>
                       </button>
@@ -832,11 +914,17 @@ export default function SettingsView({
                   const isActive = activeTriggerId === custom.id;
                   const isEnabled = enabledTriggerIds.includes(custom.id);
                   const isRegistered = isCustomTriggerRegistered(custom);
+                  const isTap = custom.triggerType === 'tap';
                   const isPhrase =
-                    custom.triggerType === 'phrase' ||
-                    (!custom.triggerType &&
-                      Boolean(custom.phrase) &&
-                      !hasValidFingerprint(custom.spectralFingerprint));
+                    !isTap &&
+                    (custom.triggerType === 'phrase' ||
+                      (!custom.triggerType &&
+                        Boolean(custom.phrase) &&
+                        !hasValidFingerprint(custom.spectralFingerprint)));
+                  const methodBadge = getTriggerMethodLabel({
+                    mode: isTap ? 'tap' : isPhrase ? 'phrase' : 'impulse',
+                    triggerType: isTap ? 'tap' : isPhrase ? 'phrase' : 'sound',
+                  });
                   return (
                     <div
                       key={custom.id}
@@ -872,8 +960,21 @@ export default function SettingsView({
                           )}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[12.5px] font-semibold text-[#F2EFE9] truncate">
-                            {custom.name}
+                          <span className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                            <span className="text-[12.5px] font-semibold text-[#F2EFE9] truncate">
+                              {custom.name}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold border shrink-0 ${
+                                isPhrase
+                                  ? 'bg-[#3D2E12]/70 border-[#C4A468]/50 text-[#E5C787]'
+                                  : isTap
+                                  ? 'bg-primary-container/70 border-outline text-sand-beige'
+                                  : 'bg-[#0A0F0D]/70 border-[#2D423A] text-[#94A39B]'
+                              }`}
+                            >
+                              {methodBadge}
+                            </span>
                           </span>
                           <span
                             className={`block text-[10.5px] tabular-nums ${
@@ -881,10 +982,14 @@ export default function SettingsView({
                             }`}
                           >
                             {!isRegistered
-                              ? 'Needs sample or phrase — not armed'
+                              ? isPhrase
+                                ? 'Needs spoken word phrase — not armed'
+                                : 'Needs Saved Sound Sample — not armed'
+                              : isTap
+                              ? `${custom.repeatCount}× silent screen taps`
                               : isPhrase
-                              ? `${custom.repeatCount}× phrase "${custom.phrase}"`
-                              : `${custom.repeatCount}× fingerprint ≥ ${strictCfg.cosineThreshold.toFixed(2)}`}
+                              ? `${custom.repeatCount}× say "${custom.phrase}"`
+                              : `${custom.repeatCount}× saved sample match ≥ ${Math.round(strictCfg.cosineThreshold * 100)}%`}
                           </span>
                         </span>
                       </button>
@@ -936,22 +1041,30 @@ export default function SettingsView({
                     <span className="text-[11.5px] font-medium text-[#94A39B]">
                       Trigger type
                     </span>
-                    <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-[#14211C] border border-[#2D423A]">
+                    <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#14211C] border border-[#2D423A]">
                       {(
                         [
-                          { id: 'sound', label: 'Recorded Sound' },
-                          { id: 'phrase', label: 'Spoken Phrase' },
+                          { id: 'phrase', label: 'Spoken Word' },
+                          { id: 'sound', label: 'Sound Sample' },
+                          { id: 'tap', label: 'Screen Tap' },
                         ] as const
                       ).map((opt) => (
                         <button
                           key={opt.id}
                           type="button"
                           onClick={() => {
+                            if (recordingSample) {
+                              recorderRef.current?.cancel();
+                              recorderRef.current = null;
+                              setRecordingSample(false);
+                              setRecordingLiveLevel(0);
+                            }
                             setCustomType(opt.id);
                             setCustomError('');
+                            setCustomSampleNote('');
                             setCustomRepeat(opt.id === 'phrase' ? 1 : 3);
                           }}
-                          className={`h-8 rounded-md text-[11.5px] font-semibold transition-colors ${
+                          className={`h-8 rounded-md text-[11px] font-semibold transition-colors ${
                             customType === opt.id
                               ? 'ping-btn-gold'
                               : 'text-[#94A39B] hover:text-[#F2EFE9]'
@@ -978,46 +1091,27 @@ export default function SettingsView({
                       placeholder={
                         customType === 'phrase'
                           ? 'e.g. "Say Mom"'
+                          : customType === 'tap'
+                          ? 'e.g. "Emergency 4-Tap"'
                           : 'e.g. "2 hard knocks", "Key jingle"'
                       }
                       className="w-full h-10 px-3 rounded-xl bg-[#14211C] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
                     />
                   </div>
 
-                  {customType === 'phrase' && (
-                    <div className="flex flex-col gap-1">
-                      <label
-                        htmlFor="custom-trigger-phrase"
-                        className="text-[11.5px] font-medium text-[#94A39B]"
-                      >
-                        Exact spoken word / phrase (required)
-                      </label>
-                      <input
-                        id="custom-trigger-phrase"
-                        type="text"
-                        value={customPhrase}
-                        onChange={(e) => setCustomPhrase(e.target.value)}
-                        placeholder='e.g. "mom" or "help me"'
-                        className="w-full h-10 px-3 rounded-xl bg-[#14211C] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
-                      />
-                      {!speechSupported ? (
-                        <p className="text-[10.5px] text-on-error-container leading-snug">
-                          Web Speech API is unavailable in this browser (use Chrome/Edge or choose Recorded Sound).
-                        </p>
-                      ) : (
-                        <p className="text-[10.5px] text-[#94A39B] leading-snug">
-                          Uses built-in Web Speech API. Only exact final matches above {Math.round(strictCfg.speechMinConfidence * 100)}% confidence count.
-                        </p>
-                      )}
-                    </div>
-                  )}
-
                   <div className="flex flex-col gap-1">
                     <span className="text-[11.5px] font-medium text-[#94A39B]">
-                      Repeat count
+                      {customType === 'tap' ? 'Tap count (2–5)' : 'Repeat count (1–5)'}
                     </span>
-                    <div className="grid grid-cols-5 gap-1 p-0.5 rounded-lg bg-[#14211C] border border-[#2D423A]">
-                      {REPEAT_OPTIONS.map((cnt) => (
+                    <div
+                      className={`grid gap-1 p-0.5 rounded-lg bg-[#14211C] border border-[#2D423A] ${
+                        customType === 'tap' ? 'grid-cols-4' : 'grid-cols-5'
+                      }`}
+                    >
+                      {(customType === 'tap'
+                        ? ([2, 3, 4, 5] as const)
+                        : REPEAT_OPTIONS
+                      ).map((cnt) => (
                         <button
                           key={cnt}
                           type="button"
@@ -1034,33 +1128,95 @@ export default function SettingsView({
                     </div>
                   </div>
 
-                  {customType === 'sound' && (
-                    <div className="flex flex-col gap-1.5">
-                      <button
-                        type="button"
-                        disabled={recordingSample}
-                        onClick={() => void handleRecordSample()}
-                        className="w-full h-9 rounded-xl bg-[#182923] hover:bg-[#1e332c] border border-[#C4A468]/40 text-[#E5C787] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 transition-colors"
+                  {customType === 'phrase' && (
+                    <div className="flex flex-col gap-1">
+                      <label
+                        htmlFor="custom-trigger-phrase"
+                        className="text-[11.5px] font-medium text-[#94A39B]"
                       >
-                        <Mic className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>
-                          {recordingSample
-                            ? 'Recording Fingerprint (2.2s)…'
-                            : customFingerprint !== null
-                            ? 'Re-record Sample Fingerprint'
-                            : 'Record Sample Fingerprint (Required)'}
-                        </span>
-                      </button>
+                        Exact Spoken Word Phrase (required)
+                      </label>
+                      <input
+                        id="custom-trigger-phrase"
+                        type="text"
+                        value={customPhrase}
+                        onChange={(e) => setCustomPhrase(e.target.value)}
+                        placeholder='e.g. "mom" or "help me"'
+                        className="w-full h-10 px-3 rounded-xl bg-[#14211C] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                      />
+                      {!speechSupported ? (
+                        <p className="text-[10.5px] text-on-error-container leading-snug">
+                          Web Speech API is unavailable in this browser (use Chrome/Edge or choose Sound Sample / Screen Tap).
+                        </p>
+                      ) : (
+                        <p className="text-[10.5px] text-[#94A39B] leading-snug">
+                          No sound recording needed. Audio volume/impulse detection stays completely off while a Spoken Word Phrase is active. Only exact final words count.
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {customType === 'sound' && (
+                    <div className="flex flex-col gap-2">
+                      {!recordingSample ? (
+                        <button
+                          type="button"
+                          onClick={() => void handleStartRecording()}
+                          className="w-full h-10 rounded-xl bg-[#182923] hover:bg-[#1e332c] border border-[#C4A468]/45 text-[#E5C787] text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                        >
+                          <Mic className="w-4 h-4" aria-hidden="true" />
+                          <span>
+                            {customFingerprint !== null
+                              ? 'Start Recording (Replace Sample)'
+                              : 'Start Recording'}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="flex flex-col gap-2">
+                          <div className="rounded-lg bg-error-container/70 border border-error/50 px-3 py-2 flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-2 text-[12px] font-semibold text-on-error-container tabular-nums">
+                              <span
+                                className="w-2 h-2 rounded-full bg-error animate-pulse"
+                                aria-hidden="true"
+                              />
+                              Recording… {(recordingElapsedMs / 1000).toFixed(1)}s
+                            </span>
+                            <div className="w-20 h-2 rounded-full bg-surface overflow-hidden">
+                              <div
+                                className="h-full bg-terracotta-clay transition-all duration-75"
+                                style={{
+                                  width: `${Math.min(100, Math.round(recordingLiveLevel * 100))}%`,
+                                }}
+                              />
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={handleStopRecording}
+                            className="w-full h-10 rounded-xl bg-error-deep hover:bg-error border border-error text-white text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <Square className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                            <span>Stop Recording</span>
+                          </button>
+                        </div>
+                      )}
+
                       {customSampleNote ? (
                         <p className="text-[11px] text-[#34D399] leading-snug">
                           {customSampleNote}
                         </p>
-                      ) : (
+                      ) : !recordingSample ? (
                         <p className="text-[10.5px] text-[#94A39B] leading-snug">
-                          Required for strict matching — captures your sound&apos;s spectral fingerprint so generic loud noises cannot trigger SOS.
+                          Tap Start Recording, perform all repeats of your exact sound, then tap Stop Recording when finished. Saved locally as a Saved Sound Sample.
                         </p>
-                      )}
+                      ) : null}
                     </div>
+                  )}
+
+                  {customType === 'tap' && (
+                    <p className="text-[10.5px] text-[#94A39B] leading-snug rounded-lg bg-[#14211C] border border-[#2D423A] px-3 py-2">
+                      Silent Screen Tap Pattern — tap rapidly inside the Home monitoring area {Math.min(5, Math.max(2, customRepeat))}× when armed. Works completely independently of the microphone.
+                    </p>
                   )}
 
                   {customError && (
