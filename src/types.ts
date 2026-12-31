@@ -6,14 +6,24 @@ export type BuiltInTriggerId =
   | '3-coughs'
   | '3-taps'
   | '2-whistles'
+  | 'screen-tap'
   | 'custom';
+
+export type MatchStrictness = 'standard' | 'high' | 'maximum';
+
+export type CustomTriggerType = 'sound' | 'phrase' | 'tap';
 
 export interface CustomTriggerConfig {
   id: string;
   name: string;
   repeatCount: 1 | 2 | 3 | 4 | 5;
+  triggerType?: CustomTriggerType;
+  phrase?: string | null;
+  spectralFingerprint?: number[] | null;
   calibratedThreshold?: number | null;
   samplePeak?: number | null;
+  sampleAvgIntervalMs?: number | null;
+  sampleDurationMs?: number | null;
   sampleRecordedAt?: string | null;
 }
 
@@ -50,6 +60,7 @@ export interface PingSettings {
   activeTriggerId?: string;
   enabledTriggerIds?: string[];
   customTriggers?: CustomTriggerConfig[];
+  matchStrictness?: MatchStrictness;
 }
 
 export type LogTone = 'neutral' | 'emerald' | 'amber' | 'red';

@@ -14,6 +14,8 @@ import { useAudioDetector } from './hooks/useAudioDetector';
 import {
   getEnabledTriggers,
   getHomeTriggerSubtitle,
+  getTriggerMethodLabel,
+  isSpeechRecognitionSupported,
   resolveActiveTrigger,
 } from './utils/triggers';
 import { useGeolocation } from './hooks/useGeolocation';
@@ -437,7 +439,7 @@ export default function App() {
     enabledTriggers,
     onSpike: (count, required, _peak, spikeTrigger) => {
       appendLog(
-        `${spikeTrigger?.label || activeTrigger.label} spike ${count}/${required} detected`,
+        `${spikeTrigger?.label || activeTrigger.label} match ${count}/${required} detected`,
         'amber'
       );
     },
@@ -604,7 +606,8 @@ export default function App() {
 
   const handleToggleArm = async () => {
     if (phase === 'armed') {
-      await requestProtectedAction('disarm');
+      // Stop Monitoring stops immediately with zero PIN friction
+      await performDisarm();
       return;
     }
 
@@ -717,6 +720,11 @@ export default function App() {
   const remainingClaps = Math.max(0, requiredSpikes - audio.spikeCount);
   const patternSubtitle = getHomeTriggerSubtitle(settings);
   const enabledContacts = contacts.filter((c) => c.enabled);
+  const activeMethodLabel = getTriggerMethodLabel(activeTrigger);
+  const hasTapTriggerArmed = isArmed && activeTrigger.mode === 'tap';
+  const isPhraseActive = activeTrigger.mode === 'phrase';
+  const isTapOnlyActive = activeTrigger.mode === 'tap';
+  const speechSupported = isSpeechRecognitionSupported();
   const quickModes = [
     { id: '3-claps', label: 'Claps' },
     { id: '3-coughs', label: 'Coughs' },
@@ -1184,24 +1192,53 @@ export default function App() {
 
                     <p className="text-center text-[11px] font-medium text-[#6B7280]">
                       {audio.spikeCount > 0
-                        ? `Waiting for ${remainingClaps} more within 2.5s to start countdown`
+                        ? `Waiting for ${remainingClaps} more to start countdown`
+                        : isPhraseActive
+                        ? `Say your phrase (${activeMethodLabel})`
+                        : isTapOnlyActive
+                        ? 'Tap the screen rapidly to trigger SOS'
                         : `Make ${requiredSpikes} consecutive sounds to start stealth countdown`}
                     </p>
 
                     <div className="pt-2 border-t border-gray-100">
                       <div className="flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-[#9CA3AF] mb-1">
-                        <span>Live Mic Level</span>
+                        <span>{isPhraseActive ? 'Spoken Word' : isTapOnlyActive ? 'Screen Tap' : 'Live Mic Level'}</span>
                         <span className={isArmed ? 'text-emerald-600' : ''}>
                           {isArmed ? 'Active' : 'Idle'}
                         </span>
                       </div>
-                      <Visualizer
-                        waveformRef={audio.waveformRef}
-                        threshold={settings.threshold}
-                        phase={phase}
-                        spikeCount={audio.spikeCount}
-                        isListening={audio.isListening}
-                      />
+                      {isPhraseActive ? (
+                        <div className="rounded-2xl bg-[#F8F7F6] px-3 py-2 text-[11.5px] text-[#374151] tabular-nums">
+                          Heard:{' '}
+                          <strong className="text-[#111827]">
+                            {audio.lastHeardTranscript ? `"${audio.lastHeardTranscript}"` : '—'}
+                          </strong>{' '}
+                          · {audio.speechMatchCount}/{requiredSpikes}
+                          {!speechSupported && (
+                            <span className="block text-[#FF3B30] mt-0.5">
+                              Use Chrome or Edge for Spoken Word triggers.
+                            </span>
+                          )}
+                        </div>
+                      ) : isTapOnlyActive ? (
+                        <button
+                          type="button"
+                          onClick={() => hasTapTriggerArmed && audio.registerScreenTap()}
+                          className="w-full h-11 rounded-2xl bg-[#F8F7F6] hover:bg-gray-100 border border-black/[0.06] text-[12.5px] font-bold text-[#111827] transition"
+                        >
+                          {hasTapTriggerArmed
+                            ? `Tap here (${audio.spikeCount}/${requiredSpikes})`
+                            : 'Start listening to enable tap trigger'}
+                        </button>
+                      ) : (
+                        <Visualizer
+                          waveformRef={audio.waveformRef}
+                          threshold={settings.threshold}
+                          phase={phase}
+                          spikeCount={audio.spikeCount}
+                          isListening={audio.isListening}
+                        />
+                      )}
                     </div>
                   </article>
 
