@@ -1,4 +1,4 @@
-import { ActivityLogEntry, EmergencyContact, PingSettings } from '../types';
+import { ActivityLogEntry, CustomTriggerConfig, EmergencyContact, PingSettings } from '../types';
 import { normalizePhone } from './dispatch';
 
 const STORAGE_KEY = 'ping_settings_v1';
@@ -22,6 +22,9 @@ export const DEFAULT_SETTINGS: PingSettings = {
   vibrationEnabled: true,
   cancelLockEnabled: false,
   stealthCountdown: false,
+  activeTriggerId: '3-claps',
+  enabledTriggerIds: ['3-claps'],
+  customTriggers: [],
 };
 
 /**
@@ -158,6 +161,54 @@ export function loadSettings(): PingSettings {
         typeof parsed.stealthCountdown === 'boolean'
           ? parsed.stealthCountdown
           : false,
+      customTriggers: Array.isArray(parsed.customTriggers)
+        ? parsed.customTriggers
+            .filter(
+              (t): t is CustomTriggerConfig =>
+                Boolean(t) &&
+                typeof t.id === 'string' &&
+                typeof t.name === 'string' &&
+                t.name.trim().length > 0 &&
+                (t.repeatCount === 1 ||
+                  t.repeatCount === 2 ||
+                  t.repeatCount === 3 ||
+                  t.repeatCount === 4 ||
+                  t.repeatCount === 5)
+            )
+            .map((t) => ({
+              id: t.id,
+              name: t.name.trim(),
+              repeatCount: t.repeatCount,
+              calibratedThreshold:
+                typeof t.calibratedThreshold === 'number'
+                  ? Math.min(0.9, Math.max(0.1, t.calibratedThreshold))
+                  : null,
+              samplePeak: typeof t.samplePeak === 'number' ? t.samplePeak : null,
+              sampleRecordedAt:
+                typeof t.sampleRecordedAt === 'string'
+                  ? t.sampleRecordedAt
+                  : null,
+            }))
+        : [],
+      activeTriggerId:
+        typeof parsed.activeTriggerId === 'string' && parsed.activeTriggerId.trim()
+          ? parsed.activeTriggerId.trim()
+          : parsed.pattern === 'cough-test'
+          ? '3-coughs'
+          : '3-claps',
+      enabledTriggerIds:
+        Array.isArray(parsed.enabledTriggerIds) &&
+        parsed.enabledTriggerIds.some((id) => typeof id === 'string' && id.trim())
+          ? parsed.enabledTriggerIds.filter(
+              (id): id is string => typeof id === 'string' && id.trim().length > 0
+            )
+          : [
+              typeof parsed.activeTriggerId === 'string' && parsed.activeTriggerId.trim()
+                ? parsed.activeTriggerId.trim()
+                : parsed.pattern === 'cough-test'
+                ? '3-coughs'
+                : '3-claps',
+            ],
     };
     if (hasValidEmergencyContact(merged)) {
       merged.onboardingCompleted = true;

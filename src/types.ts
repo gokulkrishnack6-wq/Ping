@@ -1,5 +1,22 @@
 export type PatternMode = '3-claps' | '2-claps' | 'cough-test';
 
+export type BuiltInTriggerId =
+  | '3-claps'
+  | '3-snaps'
+  | '3-coughs'
+  | '3-taps'
+  | '2-whistles'
+  | 'custom';
+
+export interface CustomTriggerConfig {
+  id: string;
+  name: string;
+  repeatCount: 1 | 2 | 3 | 4 | 5;
+  calibratedThreshold?: number | null;
+  samplePeak?: number | null;
+  sampleRecordedAt?: string | null;
+}
+
 export type AppPhase = 'idle' | 'armed' | 'countdown' | 'sent';
 
 export type MicStatus = 'idle' | 'requesting' | 'listening' | 'denied' | 'error';
@@ -30,6 +47,9 @@ export interface PingSettings {
   vibrationEnabled: boolean;
   cancelLockEnabled: boolean;
   stealthCountdown: boolean;
+  activeTriggerId?: string;
+  enabledTriggerIds?: string[];
+  customTriggers?: CustomTriggerConfig[];
 }
 
 export type LogTone = 'neutral' | 'emerald' | 'amber' | 'red';

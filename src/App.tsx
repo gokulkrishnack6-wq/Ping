@@ -10,7 +10,12 @@ import SettingsView from './components/SettingsView';
 import SosSentScreen from './components/SosSentScreen';
 import Visualizer from './components/Visualizer';
 import WelcomeScreen from './components/WelcomeScreen';
-import { getRequiredSpikes, useAudioDetector } from './hooks/useAudioDetector';
+import { useAudioDetector } from './hooks/useAudioDetector';
+import {
+  getEnabledTriggers,
+  getHomeTriggerSubtitle,
+  resolveActiveTrigger,
+} from './utils/triggers';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useWakeLock } from './hooks/useWakeLock';
 import {
@@ -422,20 +427,29 @@ export default function App() {
     [appendLog]
   );
 
+  const activeTrigger = resolveActiveTrigger(settings);
+  const enabledTriggers = getEnabledTriggers(settings);
+
   const audio = useAudioDetector({
     threshold: settings.threshold,
     pattern: settings.pattern,
-    onSpike: (count, required) => {
-      appendLog(`Sound spike ${count}/${required} detected`, 'amber');
+    activeTrigger,
+    enabledTriggers,
+    onSpike: (count, required, _peak, spikeTrigger) => {
+      appendLog(
+        `${spikeTrigger?.label || activeTrigger.label} spike ${count}/${required} detected`,
+        'amber'
+      );
     },
-    onPatternTriggered: (matchedPattern) => {
-      const label =
-        matchedPattern === '2-claps'
-          ? '2-clap pattern matched'
+    onPatternTriggered: (matchedPattern, firedTrigger) => {
+      const triggerName =
+        firedTrigger?.label ||
+        (matchedPattern === '2-claps'
+          ? '2 Sharp Claps'
           : matchedPattern === 'cough-test'
-          ? 'Sustained spike matched'
-          : '3 sharp claps detected';
-      startCountdown(label);
+          ? '3 Rapid Coughs'
+          : '3 Sharp Claps');
+      startCountdown(`Triggered by: ${triggerName}`);
     },
     onPermissionChange: handleMicPermission,
   });
@@ -631,7 +645,7 @@ export default function App() {
 
   const handleSimulateTrigger = () => {
     audio.setPaused(true);
-    startCountdown('Test SOS trigger');
+    startCountdown('Triggered by: Test SOS Trigger');
   };
 
   const handleClearLog = () => {
@@ -698,15 +712,10 @@ export default function App() {
     );
   }
 
-  const requiredSpikes = getRequiredSpikes(settings.pattern);
+  const requiredSpikes = activeTrigger.requiredSpikes;
   const isArmed = phase === 'armed';
   const remainingClaps = Math.max(0, requiredSpikes - audio.spikeCount);
-  const patternSubtitle =
-    settings.pattern === '2-claps'
-      ? '2 sharp claps to trigger SOS'
-      : settings.pattern === 'cough-test'
-      ? 'Experimental sustained-spike trigger'
-      : '3 sharp claps to trigger SOS';
+  const patternSubtitle = getHomeTriggerSubtitle(settings);
 
   return (
     <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
@@ -916,7 +925,7 @@ export default function App() {
                 <div className="pt-2 border-t border-border flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[10.5px] font-bold tracking-[0.08em] uppercase text-ink-muted">
-                      CLAP DETECTION
+                      {activeTrigger.unitLabel} DETECTION
                     </span>
                     <span className="text-[11px] text-ink-muted tabular-nums">
                       {audio.spikeCount > 0
@@ -925,7 +934,19 @@ export default function App() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1.5">
+                  <div
+                    className={`grid gap-1.5 ${
+                      requiredSpikes === 1
+                        ? 'grid-cols-1'
+                        : requiredSpikes === 2
+                        ? 'grid-cols-2'
+                        : requiredSpikes === 4
+                        ? 'grid-cols-4'
+                        : requiredSpikes === 5
+                        ? 'grid-cols-5'
+                        : 'grid-cols-3'
+                    }`}
+                  >
                     {Array.from({ length: requiredSpikes }).map((_, idx) => {
                       const detected = idx < audio.spikeCount;
                       return (
@@ -937,7 +958,9 @@ export default function App() {
                               : 'bg-[#0A0F0D]/75 border border-[#2D423A] text-[#94A39B]'
                           }`}
                         >
-                          {detected ? `CLAP ${idx + 1} ✓` : `CLAP ${idx + 1}`}
+                          {detected
+                            ? `${activeTrigger.unitLabel} ${idx + 1} ✓`
+                            : `${activeTrigger.unitLabel} ${idx + 1}`}
                         </div>
                       );
                     })}
@@ -973,7 +996,7 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     audio.setPaused(true);
-                    startCountdown('One-tap SOS activated');
+                    startCountdown('Triggered by: One-tap SOS');
                   }}
                   className="h-12 px-4 rounded-xl bg-gradient-to-b from-[#DC2626] to-[#991B1B] hover:from-[#EF4444] hover:to-[#B91C1C] border border-[#FCA5A5]/25 active:scale-[0.98] transition-all text-white text-[13.5px] font-extrabold tracking-wide shrink-0 shadow-[0_6px_16px_rgba(153,27,27,0.42)]"
                 >

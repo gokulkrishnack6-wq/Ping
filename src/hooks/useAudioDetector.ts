@@ -1,13 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MicStatus, PatternMode } from '../types';
+import { ResolvedTrigger } from '../utils/triggers';
 import { triggerHaptic } from '../utils/alarm';
 
 interface UseAudioDetectorOptions {
   threshold: number; // 0.1 - 0.9 normalized peak
   pattern: PatternMode;
-  onSpike: (count: number, required: number, peak: number) => void;
-  onPatternTriggered: (pattern: PatternMode) => void;
+  activeTrigger?: ResolvedTrigger;
+  enabledTriggers?: ResolvedTrigger[];
+  onSpike: (
+    count: number,
+    required: number,
+    peak: number,
+    trigger?: ResolvedTrigger
+  ) => void;
+  onPatternTriggered: (pattern: PatternMode, trigger?: ResolvedTrigger) => void;
   onPermissionChange?: (status: MicStatus, detail?: string) => void;
+}
+
+interface TriggerRuntimeState {
+  timestamps: number[];
+  lastSpikeTime: number;
+  sustainedStart: number | null;
 }
 
 const DEBOUNCE_MS = 250;
@@ -21,9 +35,39 @@ export function getRequiredSpikes(pattern: PatternMode): number {
   return 3;
 }
 
+function getFallbackTrigger(pattern: PatternMode): ResolvedTrigger {
+  const requiredSpikes = getRequiredSpikes(pattern);
+  return {
+    id: pattern,
+    label:
+      pattern === '2-claps'
+        ? '2 Sharp Claps'
+        : pattern === 'cough-test'
+        ? '3 Rapid Coughs'
+        : '3 Sharp Claps',
+    subtitle:
+      pattern === '2-claps'
+        ? '2 sharp claps to trigger SOS'
+        : pattern === 'cough-test'
+        ? 'Experimental sustained-spike trigger'
+        : '3 sharp claps to trigger SOS',
+    unitLabel: pattern === 'cough-test' ? 'COUGH' : 'CLAP',
+    requiredSpikes,
+    windowMs: WINDOW_MS,
+    debounceMs: DEBOUNCE_MS,
+    mode: pattern === 'cough-test' ? 'sustained' : 'impulse',
+    sustainedMs: pattern === 'cough-test' ? 450 : undefined,
+    thresholdOverride: null,
+    legacyPattern: pattern,
+    isCustom: false,
+  };
+}
+
 export function useAudioDetector({
   threshold,
   pattern,
+  activeTrigger,
+  enabledTriggers,
   onSpike,
   onPatternTriggered,
   onPermissionChange,
@@ -43,38 +87,49 @@ export function useAudioDetector({
   // Mutable refs for animation loop without restarting mic stream
   const thresholdRef = useRef(threshold);
   const patternRef = useRef(pattern);
+  const activeTriggerRef = useRef<ResolvedTrigger | undefined>(activeTrigger);
+  const enabledTriggersRef = useRef<ResolvedTrigger[] | undefined>(enabledTriggers);
   const onSpikeRef = useRef(onSpike);
   const onTriggeredRef = useRef(onPatternTriggered);
   const onPermissionRef = useRef(onPermissionChange);
-  const spikeTimestampsRef = useRef<number[]>([]);
-  const lastSpikeTimeRef = useRef(0);
+  const triggerStatesRef = useRef<Map<string, TriggerRuntimeState>>(new Map());
   const resumeCooldownUntilRef = useRef(0);
   const noiseFloorRef = useRef(0.02);
-  const sustainedStartRef = useRef<number | null>(null);
   const waveformRef = useRef<Float32Array>(new Float32Array(WAVEFORM_BARS));
   const pausedForAlertRef = useRef(false);
+  const displayedCountRef = useRef(0);
 
   thresholdRef.current = threshold;
   patternRef.current = pattern;
+  activeTriggerRef.current = activeTrigger;
+  enabledTriggersRef.current = enabledTriggers;
   onSpikeRef.current = onSpike;
   onTriggeredRef.current = onPatternTriggered;
   onPermissionRef.current = onPermissionChange;
 
-  const resetSpikes = useCallback(() => {
-    spikeTimestampsRef.current = [];
-    sustainedStartRef.current = null;
-    setSpikeCount(0);
-  }, []);
-
-  const setPaused = useCallback((paused: boolean) => {
-    pausedForAlertRef.current = paused;
-    spikeTimestampsRef.current = [];
-    sustainedStartRef.current = null;
-    setSpikeCount(0);
-    if (!paused) {
-      resumeCooldownUntilRef.current = performance.now() + RESUME_COOLDOWN_MS;
+  const updateDisplayedCount = useCallback((count: number) => {
+    if (displayedCountRef.current !== count) {
+      displayedCountRef.current = count;
+      setSpikeCount(count);
     }
   }, []);
+
+  const resetSpikes = useCallback(() => {
+    triggerStatesRef.current.clear();
+    updateDisplayedCount(0);
+  }, [updateDisplayedCount]);
+
+  const setPaused = useCallback(
+    (paused: boolean) => {
+      pausedForAlertRef.current = paused;
+      triggerStatesRef.current.clear();
+      updateDisplayedCount(0);
+      if (!paused) {
+        resumeCooldownUntilRef.current = performance.now() + RESUME_COOLDOWN_MS;
+      }
+    },
+    [updateDisplayedCount]
+  );
 
   const stop = useCallback(() => {
     if (rafIdRef.current !== null) {
@@ -91,41 +146,54 @@ export function useAudioDetector({
     }
     analyserRef.current = null;
     waveformRef.current = new Float32Array(WAVEFORM_BARS);
-    spikeTimestampsRef.current = [];
-    sustainedStartRef.current = null;
+    triggerStatesRef.current.clear();
     pausedForAlertRef.current = false;
     noiseFloorRef.current = 0.02;
     setIsListening(false);
     setMicStatus('idle');
-    setSpikeCount(0);
+    updateDisplayedCount(0);
     setPeakLevel(0);
     setNoiseFloor(0);
-  }, []);
+  }, [updateDisplayedCount]);
 
-  const registerValidSpike = useCallback((peak: number) => {
-    const now = performance.now();
-    const currentPattern = patternRef.current;
-    const required = getRequiredSpikes(currentPattern);
-
-    // Filter out spikes older than the rolling window
-    const recent = spikeTimestampsRef.current.filter(
-      (t) => now - t <= WINDOW_MS
-    );
-    recent.push(now);
-    spikeTimestampsRef.current = recent;
-    lastSpikeTimeRef.current = now;
-
-    setSpikeCount(recent.length);
-    triggerHaptic(55);
-    onSpikeRef.current(recent.length, required, peak);
-
-    if (recent.length >= required) {
-      pausedForAlertRef.current = true;
-      spikeTimestampsRef.current = [];
-      setSpikeCount(required);
-      onTriggeredRef.current(currentPattern);
+  const getRuntimeState = (id: string): TriggerRuntimeState => {
+    let state = triggerStatesRef.current.get(id);
+    if (!state) {
+      state = { timestamps: [], lastSpikeTime: 0, sustainedStart: null };
+      triggerStatesRef.current.set(id, state);
     }
-  }, []);
+    return state;
+  };
+
+  const registerSpikeForTrigger = useCallback(
+    (
+      trigger: ResolvedTrigger,
+      state: TriggerRuntimeState,
+      peak: number,
+      now: number,
+      isPrimaryDisplay: boolean
+    ): boolean => {
+      const recent = state.timestamps.filter((t) => now - t <= trigger.windowMs);
+      recent.push(now);
+      state.timestamps = recent;
+      state.lastSpikeTime = now;
+
+      if (isPrimaryDisplay) {
+        updateDisplayedCount(recent.length);
+      }
+      onSpikeRef.current(recent.length, trigger.requiredSpikes, peak, trigger);
+
+      if (recent.length >= trigger.requiredSpikes) {
+        pausedForAlertRef.current = true;
+        triggerStatesRef.current.clear();
+        updateDisplayedCount(trigger.requiredSpikes);
+        onTriggeredRef.current(trigger.legacyPattern, trigger);
+        return true;
+      }
+      return false;
+    },
+    [updateDisplayedCount]
+  );
 
   const start = useCallback(async (): Promise<boolean> => {
     setMicError(null);
@@ -212,8 +280,7 @@ export function useAudioDetector({
 
         // Adaptive background noise floor (tracks steady ambient noise slowly)
         if (level < thresholdRef.current * 0.9) {
-          noiseFloorRef.current =
-            noiseFloorRef.current * 0.96 + rms * 0.04;
+          noiseFloorRef.current = noiseFloorRef.current * 0.96 + rms * 0.04;
         }
 
         frameCounter += 1;
@@ -225,43 +292,92 @@ export function useAudioDetector({
         const now = performance.now();
 
         if (!pausedForAlertRef.current && now >= resumeCooldownUntilRef.current) {
-          // Expire rolling window automatically
-          if (
-            spikeTimestampsRef.current.length > 0 &&
-            now - spikeTimestampsRef.current[0] > WINDOW_MS
-          ) {
-            spikeTimestampsRef.current = spikeTimestampsRef.current.filter(
-              (t) => now - t <= WINDOW_MS
-            );
-            setSpikeCount(spikeTimestampsRef.current.length);
+          const list =
+            enabledTriggersRef.current && enabledTriggersRef.current.length > 0
+              ? enabledTriggersRef.current
+              : [
+                  activeTriggerRef.current ||
+                    getFallbackTrigger(patternRef.current),
+                ];
+          const primaryId = activeTriggerRef.current?.id || list[0].id;
+
+          // Clean up removed trigger states
+          const activeIds = new Set(list.map((t) => t.id));
+          for (const key of triggerStatesRef.current.keys()) {
+            if (!activeIds.has(key)) {
+              triggerStatesRef.current.delete(key);
+            }
           }
 
-          // Effective threshold stays above user slider AND minimally above ambient noise
-          const effectiveThreshold = Math.min(
-            0.95,
-            Math.max(thresholdRef.current, noiseFloorRef.current * 1.8)
-          );
+          let spikedThisFrame = false;
 
-          if (patternRef.current === 'cough-test') {
-            // Experimental sustained-amplitude test (NOT ML cough recognition).
-            if (level >= effectiveThreshold) {
-              if (sustainedStartRef.current === null) {
-                sustainedStartRef.current = now;
-              } else if (now - sustainedStartRef.current >= 450) {
-                sustainedStartRef.current = null;
-                registerValidSpike(level);
-              }
-            } else {
-              sustainedStartRef.current = null;
-            }
-          } else {
-            // Clap spike detection with 250ms debounce
+          for (const trig of list) {
+            const state = getRuntimeState(trig.id);
+            const isPrimary = trig.id === primaryId;
+
             if (
-              level >= effectiveThreshold &&
-              now - lastSpikeTimeRef.current >= DEBOUNCE_MS
+              state.timestamps.length > 0 &&
+              now - state.timestamps[0] > trig.windowMs
             ) {
-              registerValidSpike(level);
+              state.timestamps = state.timestamps.filter(
+                (t) => now - t <= trig.windowMs
+              );
+              if (isPrimary) {
+                updateDisplayedCount(state.timestamps.length);
+              }
             }
+
+            const baseThreshold =
+              typeof trig.thresholdOverride === 'number'
+                ? trig.thresholdOverride
+                : thresholdRef.current;
+
+            const effectiveThreshold = Math.min(
+              0.95,
+              Math.max(baseThreshold, noiseFloorRef.current * 1.8)
+            );
+
+            if (trig.mode === 'sustained') {
+              const sustainedMs = trig.sustainedMs ?? 450;
+              if (level >= effectiveThreshold) {
+                if (state.sustainedStart === null) {
+                  state.sustainedStart = now;
+                } else if (
+                  now - state.sustainedStart >= sustainedMs &&
+                  now - state.lastSpikeTime >= trig.debounceMs
+                ) {
+                  state.sustainedStart = null;
+                  spikedThisFrame = true;
+                  const fired = registerSpikeForTrigger(
+                    trig,
+                    state,
+                    level,
+                    now,
+                    isPrimary
+                  );
+                  if (fired) break;
+                }
+              } else {
+                state.sustainedStart = null;
+              }
+            } else if (
+              level >= effectiveThreshold &&
+              now - state.lastSpikeTime >= trig.debounceMs
+            ) {
+              spikedThisFrame = true;
+              const fired = registerSpikeForTrigger(
+                trig,
+                state,
+                level,
+                now,
+                isPrimary
+              );
+              if (fired) break;
+            }
+          }
+
+          if (spikedThisFrame) {
+            triggerHaptic(55);
           }
         }
 
@@ -285,7 +401,7 @@ export function useAudioDetector({
       onPermissionRef.current?.(isDenied ? 'denied' : 'error', msg);
       return false;
     }
-  }, [registerValidSpike, stop]);
+  }, [registerSpikeForTrigger, stop, updateDisplayedCount]);
 
   useEffect(() => {
     return () => {

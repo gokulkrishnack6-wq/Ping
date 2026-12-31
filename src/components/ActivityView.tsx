@@ -75,6 +75,14 @@ function getEventMeta(entry: ActivityLogEntry) {
       pillCls: 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
     };
   }
+  if (lower.includes('triggered by:')) {
+    return {
+      Icon: Timer,
+      badge: 'Triggered',
+      boxCls: 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
+      pillCls: 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
+    };
+  }
   if (lower.includes('countdown') || lower.includes('sos dispatch')) {
     return {
       Icon: Timer,
