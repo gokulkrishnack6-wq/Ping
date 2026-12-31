@@ -34,13 +34,22 @@ export function loadContacts(): EmergencyContact[] {
     if (rawV2) {
       const parsed = JSON.parse(rawV2);
       if (Array.isArray(parsed)) {
-        return parsed.filter(
-          (c): c is EmergencyContact =>
-            Boolean(c) &&
-            typeof c.id === 'string' &&
-            typeof c.name === 'string' &&
-            typeof c.phone === 'string'
-        );
+        return parsed
+          .filter(
+            (c): c is Partial<EmergencyContact> & { id: string; name: string; phone: string } =>
+              Boolean(c) &&
+              typeof c.id === 'string' &&
+              typeof c.name === 'string' &&
+              typeof c.phone === 'string'
+          )
+          .map((c) => ({
+            id: c.id,
+            name: c.name,
+            phone: c.phone,
+            relation: typeof c.relation === 'string' && c.relation.trim() ? c.relation.trim() : undefined,
+            channel: c.channel === 'whatsapp' || c.channel === 'sms' ? c.channel : 'both',
+            enabled: typeof c.enabled === 'boolean' ? c.enabled : true,
+          }));
       }
     }
 

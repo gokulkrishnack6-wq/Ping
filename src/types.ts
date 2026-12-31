@@ -10,6 +10,7 @@ export interface EmergencyContact {
   id: string;
   name: string;
   phone: string;
+  relation?: string;
   channel: AlertChannel;
   enabled: boolean;
 }
@@ -87,6 +88,7 @@ export interface ContactDispatchResult {
   id: string;
   name: string;
   phone: string;
+  relation?: string;
   channel: AlertChannel;
   whatsapp?: ChannelDispatchState;
   sms?: ChannelDispatchState;

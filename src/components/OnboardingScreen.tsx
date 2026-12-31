@@ -1,5 +1,6 @@
 import { FormEvent, useState } from 'react';
-import { ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import { EmergencyContact } from '../types';
 import { normalizePhone } from '../utils/dispatch';
 
 interface OnboardingScreenProps {
@@ -7,6 +8,7 @@ interface OnboardingScreenProps {
   initialUserPhone?: string;
   initialContactName?: string;
   initialContactPhone?: string;
+  initialContacts?: EmergencyContact[];
   mode?: 'onboarding' | 'edit';
   onBack?: () => void;
   onComplete: (profile: {
@@ -14,7 +16,23 @@ interface OnboardingScreenProps {
     userPhone: string;
     contactName: string;
     contactPhone: string;
+    contacts: EmergencyContact[];
   }) => void;
+}
+
+interface DraftContact {
+  id: string;
+  name: string;
+  relation: string;
+  code: string;
+  number: string;
+  channel: EmergencyContact['channel'];
+  enabled: boolean;
+}
+
+interface ContactFieldError {
+  name?: string;
+  phone?: string;
 }
 
 const COUNTRY_CODES = ['+91', '+1', '+44', '+61', '+971', '+65'];
@@ -24,7 +42,10 @@ function splitCountryCode(raw: string): { code: string; number: string } {
   if (!trimmed) return { code: '+91', number: '' };
   const match = trimmed.match(/^(\+\d{1,4})\s*(.*)$/);
   if (match) {
-    return { code: match[1], number: match[2].trim() };
+    return {
+      code: COUNTRY_CODES.includes(match[1]) ? match[1] : '+91',
+      number: match[2].trim(),
+    };
   }
   return { code: '+91', number: trimmed };
 }
@@ -34,11 +55,28 @@ function combinePhone(code: string, number: string): string {
   return digits ? `${code}${digits}` : '';
 }
 
+function createDraftContact(
+  partial?: Partial<Pick<EmergencyContact, 'id' | 'name' | 'relation' | 'phone' | 'channel' | 'enabled'>>
+): DraftContact {
+  const split = splitCountryCode(partial?.phone || '');
+  return {
+    id:
+      partial?.id ||
+      `contact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: partial?.name || '',
+    relation: partial?.relation || '',
+    code: split.code,
+    number: split.number,
+    channel: partial?.channel || 'both',
+    enabled: partial?.enabled ?? true,
+  };
+}
+
 interface FieldErrors {
   userName?: string;
   userPhone?: string;
-  contactName?: string;
-  contactPhone?: string;
+  contacts: Record<string, ContactFieldError>;
+  contactsGeneral?: string;
 }
 
 export default function OnboardingScreen({
@@ -46,37 +84,80 @@ export default function OnboardingScreen({
   initialUserPhone = '',
   initialContactName = '',
   initialContactPhone = '',
+  initialContacts = [],
   mode = 'onboarding',
   onBack,
   onComplete,
 }: OnboardingScreenProps) {
   const initialUserSplit = splitCountryCode(initialUserPhone);
-  const initialContactSplit = splitCountryCode(initialContactPhone);
 
   const [userName, setUserName] = useState(initialUserName);
-  const [userCode, setUserCode] = useState(
-    COUNTRY_CODES.includes(initialUserSplit.code) ? initialUserSplit.code : '+91'
-  );
+  const [userCode, setUserCode] = useState(initialUserSplit.code);
   const [userNumber, setUserNumber] = useState(initialUserSplit.number);
 
-  const [contactName, setContactName] = useState(initialContactName);
-  const [contactCode, setContactCode] = useState(
-    COUNTRY_CODES.includes(initialContactSplit.code)
-      ? initialContactSplit.code
-      : '+91'
-  );
-  const [contactNumber, setContactNumber] = useState(initialContactSplit.number);
+  const [draftContacts, setDraftContacts] = useState<DraftContact[]>(() => {
+    if (initialContacts.length > 0) {
+      return initialContacts.map((c) => createDraftContact(c));
+    }
+    if (initialContactName.trim() || initialContactPhone.trim()) {
+      return [
+        createDraftContact({
+          name: initialContactName,
+          phone: initialContactPhone,
+          channel: 'both',
+          enabled: true,
+        }),
+      ];
+    }
+    return [createDraftContact()];
+  });
 
-  const [errors, setErrors] = useState<FieldErrors>({});
+  const [errors, setErrors] = useState<FieldErrors>({ contacts: {} });
 
   const userPhoneValid =
     userNumber.replace(/[^\d]/g, '').length > 0 &&
     normalizePhone(combinePhone(userCode, userNumber)).isValid;
 
+  function updateDraft(id: string, patch: Partial<DraftContact>) {
+    setDraftContacts((prev) =>
+      prev.map((c) => (c.id === id ? { ...c, ...patch } : c))
+    );
+    if (errors.contacts[id] || errors.contactsGeneral) {
+      setErrors((prev) => {
+        const nextContacts = { ...prev.contacts };
+        if (nextContacts[id]) {
+          nextContacts[id] = {
+            ...nextContacts[id],
+            ...(patch.name !== undefined ? { name: undefined } : {}),
+            ...(patch.number !== undefined || patch.code !== undefined
+              ? { phone: undefined }
+              : {}),
+          };
+        }
+        return { ...prev, contacts: nextContacts, contactsGeneral: undefined };
+      });
+    }
+  }
+
+  function handleAddContact() {
+    setDraftContacts((prev) => [...prev, createDraftContact()]);
+    setErrors((prev) => ({ ...prev, contactsGeneral: undefined }));
+  }
+
+  function handleRemoveContact(id: string) {
+    setDraftContacts((prev) =>
+      prev.length > 1 ? prev.filter((c) => c.id !== id) : prev
+    );
+    setErrors((prev) => {
+      const nextContacts = { ...prev.contacts };
+      delete nextContacts[id];
+      return { ...prev, contacts: nextContacts, contactsGeneral: undefined };
+    });
+  }
+
   function validate() {
-    const nextErrors: FieldErrors = {};
+    const nextErrors: FieldErrors = { contacts: {} };
     const fullUserPhone = combinePhone(userCode, userNumber);
-    const fullContactPhone = combinePhone(contactCode, contactNumber);
 
     if (userName.trim().length < 2) {
       nextErrors.userName = 'Enter your full name.';
@@ -86,20 +167,63 @@ export default function OnboardingScreen({
     } else if (!normalizePhone(fullUserPhone).isValid) {
       nextErrors.userPhone = 'Enter a valid 10-digit number.';
     }
-    if (contactName.trim().length < 2) {
-      nextErrors.contactName = 'Enter emergency contact name.';
-    }
-    if (!contactNumber.replace(/[^\d]/g, '')) {
-      nextErrors.contactPhone = 'Enter emergency contact number.';
-    } else if (!normalizePhone(fullContactPhone).isValid) {
-      nextErrors.contactPhone = 'Enter a valid 10-digit number.';
+
+    const validContacts: EmergencyContact[] = [];
+
+    draftContacts.forEach((draft) => {
+      const hasAnyInput =
+        draft.name.trim().length > 0 ||
+        draft.number.replace(/[^\d]/g, '').length > 0 ||
+        draft.relation.trim().length > 0;
+
+      // Always validate the first row, or any row the user started filling out
+      if (draftContacts.length === 1 || hasAnyInput) {
+        const rowErr: ContactFieldError = {};
+        const fullPhone = combinePhone(draft.code, draft.number);
+
+        if (draft.name.trim().length < 2) {
+          rowErr.name = 'Enter emergency contact name.';
+        }
+        if (!draft.number.replace(/[^\d]/g, '')) {
+          rowErr.phone = 'Enter emergency contact number.';
+        } else if (!normalizePhone(fullPhone).isValid) {
+          rowErr.phone = 'Enter a valid 10-digit number.';
+        }
+
+        if (Object.keys(rowErr).length > 0) {
+          nextErrors.contacts[draft.id] = rowErr;
+        } else {
+          validContacts.push({
+            id: draft.id,
+            name: draft.name.trim(),
+            phone: fullPhone,
+            relation: draft.relation.trim() || undefined,
+            channel: draft.channel,
+            enabled: draft.enabled,
+          });
+        }
+      }
+    });
+
+    if (
+      validContacts.length === 0 &&
+      Object.keys(nextErrors.contacts).length === 0
+    ) {
+      nextErrors.contactsGeneral = 'Add at least one emergency contact.';
     }
 
+    const ok =
+      !nextErrors.userName &&
+      !nextErrors.userPhone &&
+      !nextErrors.contactsGeneral &&
+      Object.keys(nextErrors.contacts).length === 0 &&
+      validContacts.length > 0;
+
     return {
-      ok: Object.keys(nextErrors).length === 0,
+      ok,
       nextErrors,
       fullUserPhone,
-      fullContactPhone,
+      validContacts,
     };
   }
 
@@ -109,17 +233,21 @@ export default function OnboardingScreen({
     setErrors(result.nextErrors);
     if (!result.ok) return;
 
+    const primary =
+      result.validContacts.find((c) => c.enabled) || result.validContacts[0];
+
     onComplete({
       userName: userName.trim(),
       userPhone: result.fullUserPhone,
-      contactName: contactName.trim(),
-      contactPhone: result.fullContactPhone,
+      contactName: primary.name,
+      contactPhone: primary.phone,
+      contacts: result.validContacts,
     });
   }
 
   return (
     <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
-      <main className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-[#2D423A] px-5 py-4 flex flex-col justify-between">
+      <main className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-[#2D423A] px-5 py-4 flex flex-col gap-3">
         {/* Header */}
         <header className="shrink-0 flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
@@ -152,15 +280,15 @@ export default function OnboardingScreen({
           </div>
         </header>
 
-        {/* Compact 2-Group Form — Zero Scroll */}
+        {/* Scrollable Form supporting multiple emergency contacts */}
         <form
           id="ping-profile-form"
           onSubmit={handleSubmit}
           noValidate
-          className="flex flex-col gap-3 my-auto py-2"
+          className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pr-0.5 py-1"
         >
           {/* Personal Details Card */}
-          <section className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5">
+          <section className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5 shrink-0">
             <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#C4A468]">
               Personal Details
             </span>
@@ -238,77 +366,127 @@ export default function OnboardingScreen({
             </div>
           </section>
 
-          {/* Emergency Contact Card */}
-          <section className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5">
-            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#C4A468]">
-              Emergency Contact
-            </span>
-
-            <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-ink-muted">
-                Contact name
-              </span>
-              <input
-                type="text"
-                value={contactName}
-                onChange={(e) => {
-                  setContactName(e.target.value);
-                  if (errors.contactName) {
-                    setErrors((p) => ({ ...p, contactName: undefined }));
-                  }
-                }}
-                placeholder="e.g. Priya Sharma"
-                className="w-full h-11 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
-              />
-              {errors.contactName && (
-                <span className="text-[11px] font-medium text-crimson-alert">
-                  {errors.contactName}
-                </span>
-              )}
-            </label>
-
-            <div className="flex flex-col gap-1">
-              <label
-                htmlFor="contact-phone"
-                className="text-[12px] font-medium text-ink-muted"
-              >
-                Contact phone number
-              </label>
-              <div className="flex items-center gap-2">
-                <select
-                  aria-label="Emergency contact country code"
-                  value={contactCode}
-                  onChange={(e) => setContactCode(e.target.value)}
-                  className="h-11 px-2.5 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] font-medium text-[#F2EFE9] tabular-nums focus:border-[#C4A468] focus:outline-none"
+          {/* Emergency Contacts List */}
+          <div className="flex flex-col gap-2.5 shrink-0">
+            {draftContacts.map((contact, idx) => {
+              const rowErr = errors.contacts[contact.id];
+              return (
+                <section
+                  key={contact.id}
+                  className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5"
                 >
-                  {COUNTRY_CODES.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  id="contact-phone"
-                  type="tel"
-                  inputMode="tel"
-                  value={contactNumber}
-                  onChange={(e) => {
-                    setContactNumber(e.target.value);
-                    if (errors.contactPhone) {
-                      setErrors((p) => ({ ...p, contactPhone: undefined }));
-                    }
-                  }}
-                  placeholder="98765 43210"
-                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] text-[#F2EFE9] tabular-nums placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
-                />
-              </div>
-              {errors.contactPhone && (
-                <span className="text-[11px] font-medium text-crimson-alert">
-                  {errors.contactPhone}
-                </span>
-              )}
-            </div>
-          </section>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#C4A468]">
+                      Emergency Contact {draftContacts.length > 1 ? `#${idx + 1}` : ''}
+                    </span>
+                    {draftContacts.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveContact(contact.id)}
+                        aria-label={`Remove contact ${idx + 1}`}
+                        className="w-7 h-7 rounded-lg text-[#94A39B] hover:text-[#FCA5A5] hover:bg-crimson-soft flex items-center justify-center transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5">
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[12px] font-medium text-ink-muted">
+                        Contact name
+                      </span>
+                      <input
+                        type="text"
+                        value={contact.name}
+                        onChange={(e) =>
+                          updateDraft(contact.id, { name: e.target.value })
+                        }
+                        placeholder="e.g. Priya Sharma"
+                        className="w-full h-11 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                      />
+                      {rowErr?.name && (
+                        <span className="text-[11px] font-medium text-crimson-alert">
+                          {rowErr.name}
+                        </span>
+                      )}
+                    </label>
+
+                    <label className="flex flex-col gap-1">
+                      <span className="text-[12px] font-medium text-ink-muted">
+                        Relation (optional)
+                      </span>
+                      <input
+                        type="text"
+                        value={contact.relation}
+                        onChange={(e) =>
+                          updateDraft(contact.id, { relation: e.target.value })
+                        }
+                        placeholder="e.g. Father, Mother, Uncle, Friend"
+                        className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13.5px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                      />
+                    </label>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor={`contact-phone-${contact.id}`}
+                      className="text-[12px] font-medium text-ink-muted"
+                    >
+                      Contact phone number
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <select
+                        aria-label={`Emergency contact ${idx + 1} country code`}
+                        value={contact.code}
+                        onChange={(e) =>
+                          updateDraft(contact.id, { code: e.target.value })
+                        }
+                        className="h-11 px-2.5 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] font-medium text-[#F2EFE9] tabular-nums focus:border-[#C4A468] focus:outline-none"
+                      >
+                        {COUNTRY_CODES.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        id={`contact-phone-${contact.id}`}
+                        type="tel"
+                        inputMode="tel"
+                        value={contact.number}
+                        onChange={(e) =>
+                          updateDraft(contact.id, { number: e.target.value })
+                        }
+                        placeholder="98765 43210"
+                        className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] text-[#F2EFE9] tabular-nums placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                      />
+                    </div>
+                    {rowErr?.phone && (
+                      <span className="text-[11px] font-medium text-crimson-alert">
+                        {rowErr.phone}
+                      </span>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+
+            {errors.contactsGeneral && (
+              <p className="text-[12px] font-medium text-crimson-alert px-1">
+                {errors.contactsGeneral}
+              </p>
+            )}
+
+            <button
+              type="button"
+              onClick={handleAddContact}
+              className="w-full h-11 rounded-xl bg-[#3D2E12]/40 hover:bg-[#5C4314]/55 border border-dashed border-[#C4A468]/55 text-[#C4A468] hover:text-[#F2EFE9] text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Add Another Contact</span>
+            </button>
+          </div>
         </form>
 
         {/* Bottom CTA */}

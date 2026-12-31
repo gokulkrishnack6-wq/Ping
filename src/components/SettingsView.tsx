@@ -3,6 +3,7 @@ import {
   BatteryLow,
   Fingerprint,
   Lock,
+  Pencil,
   Plus,
   Trash2,
   Zap,
@@ -101,10 +102,18 @@ export default function SettingsView({
   onSimulateTrigger,
 }: SettingsViewProps) {
   const [newName, setNewName] = useState('');
+  const [newRelation, setNewRelation] = useState('');
   const [newPhone, setNewPhone] = useState('');
   const [newChannel, setNewChannel] = useState<AlertChannel>('both');
   const [contactError, setContactError] = useState('');
   const [showAddContact, setShowAddContact] = useState(false);
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editRelation, setEditRelation] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editChannel, setEditChannel] = useState<AlertChannel>('both');
+  const [editError, setEditError] = useState('');
 
   const [platformSupported, setPlatformSupported] = useState(false);
   const [deviceRegistered, setDeviceRegistered] = useState(() =>
@@ -184,6 +193,7 @@ export default function SettingsView({
   function handleAddContact() {
     setContactError('');
     const name = newName.trim();
+    const relation = newRelation.trim();
     const rawPhone = newPhone.trim();
     if (name.length < 2) {
       setContactError('Enter a contact name.');
@@ -198,14 +208,61 @@ export default function SettingsView({
       id: `contact-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       name,
       phone: norm.e164ForSms,
+      ...(relation ? { relation } : {}),
       channel: newChannel,
       enabled: true,
     };
     onContactsChange([...contacts, added]);
     setNewName('');
+    setNewRelation('');
     setNewPhone('');
     setNewChannel('both');
     setShowAddContact(false);
+  }
+
+  function startEditContact(contact: EmergencyContact) {
+    setShowAddContact(false);
+    setEditError('');
+    setEditingId(contact.id);
+    setEditName(contact.name);
+    setEditRelation(contact.relation || '');
+    setEditPhone(contact.phone);
+    setEditChannel(contact.channel);
+  }
+
+  function cancelEditContact() {
+    setEditingId(null);
+    setEditError('');
+  }
+
+  function handleSaveEditContact(id: string) {
+    setEditError('');
+    const name = editName.trim();
+    const relation = editRelation.trim();
+    const rawPhone = editPhone.trim();
+    if (name.length < 2) {
+      setEditError('Enter a contact name.');
+      return;
+    }
+    const norm = normalizePhone(rawPhone);
+    if (!rawPhone || !norm.isValid) {
+      setEditError('Enter a valid 10-digit number (e.g. 9876543210).');
+      return;
+    }
+    onContactsChange(
+      contacts.map((c) =>
+        c.id === id
+          ? {
+              ...c,
+              name,
+              phone: norm.e164ForSms,
+              relation: relation || undefined,
+              channel: editChannel,
+            }
+          : c
+      )
+    );
+    setEditingId(null);
   }
 
   function handleUpdateContact(
@@ -218,6 +275,7 @@ export default function SettingsView({
   }
 
   function handleRemoveContact(id: string) {
+    if (editingId === id) setEditingId(null);
     onContactsChange(contacts.filter((c) => c.id !== id));
   }
 
@@ -279,84 +337,175 @@ export default function SettingsView({
             <button
               type="button"
               onClick={() => {
+                setEditingId(null);
                 setContactError('');
                 setShowAddContact((v) => !v);
               }}
               className="px-3 py-1 rounded-full border border-[#C4A468]/40 bg-[#3D2E12]/45 text-[12px] font-semibold text-[#C4A468] hover:text-[#F2EFE9] hover:bg-[#5C4314]/60 transition-colors inline-flex items-center gap-1 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-              {showAddContact ? 'Close' : 'Add'}
+              {showAddContact ? 'Close' : 'Add Contact'}
             </button>
           </div>
 
           <div className="safety-card rounded-2xl divide-y divide-border overflow-hidden">
             {contacts.length === 0 ? (
               <div className="px-4 py-3 text-[13px] text-ink-muted">
-                No emergency contacts saved. Tap Add to configure one.
+                No emergency contacts saved. Tap Add Contact to configure one.
               </div>
             ) : (
-              contacts.map((contact) => (
-                <div key={contact.id} className="p-3.5 flex flex-col gap-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="text-[14px] font-semibold text-ink truncate">
-                        {contact.name}
-                      </div>
-                      <div className="text-[12px] text-ink-muted tabular-nums">
-                        {contact.phone}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Toggle
-                        checked={contact.enabled}
-                        label={`Enable ${contact.name}`}
-                        onToggle={() =>
-                          handleUpdateContact(contact.id, {
-                            enabled: !contact.enabled,
-                          })
-                        }
+              contacts.map((contact) => {
+                const isEditing = editingId === contact.id;
+                if (isEditing) {
+                  return (
+                    <div
+                      key={contact.id}
+                      className="p-3.5 bg-[#0A0F0D]/55 flex flex-col gap-2"
+                    >
+                      <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#C4A468]">
+                        Edit Contact
+                      </span>
+                      <input
+                        type="text"
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        placeholder="Contact name (e.g. Amma)"
+                        className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
                       />
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveContact(contact.id)}
-                        aria-label={`Remove ${contact.name}`}
-                        className="w-7 h-7 rounded-lg text-[#94A39B] hover:text-[#FCA5A5] hover:bg-crimson-soft flex items-center justify-center transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
+                      <input
+                        type="text"
+                        value={editRelation}
+                        onChange={(e) => setEditRelation(e.target.value)}
+                        placeholder="Relation (optional, e.g. Mother, Father, Friend)"
+                        className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                      />
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        value={editPhone}
+                        onChange={(e) => setEditPhone(e.target.value)}
+                        placeholder="Phone (e.g. +91 9876543210)"
+                        className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13px] text-[#F2EFE9] tabular-nums placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                      />
+                      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#0A0F0D] border border-[#2D423A]">
+                        {(['whatsapp', 'sms', 'both'] as const).map((ch) => (
+                          <button
+                            key={ch}
+                            type="button"
+                            onClick={() => setEditChannel(ch)}
+                            className={`h-8 rounded-md text-[11px] font-semibold transition-colors ${
+                              editChannel === ch
+                                ? 'ping-btn-gold'
+                                : 'text-[#94A39B] hover:text-[#F2EFE9]'
+                            }`}
+                          >
+                            {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
+                          </button>
+                        ))}
+                      </div>
+                      {editError && (
+                        <p className="text-[11.5px] font-medium text-[#FCA5A5]">
+                          {editError}
+                        </p>
+                      )}
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={cancelEditContact}
+                          className="h-10 rounded-xl ping-btn-dark text-[13px] font-semibold"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveEditContact(contact.id)}
+                          className="h-10 rounded-xl ping-btn-gold text-[13px] font-semibold"
+                        >
+                          Save
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={contact.id} className="p-3.5 flex flex-col gap-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[14px] font-semibold text-ink truncate">
+                            {contact.name}
+                          </span>
+                          {contact.relation && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-[#3D2E12] border border-[#C4A468]/40 text-[#E5C787] text-[10px] font-semibold shrink-0">
+                              {contact.relation}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[12px] text-ink-muted tabular-nums">
+                          {contact.phone}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Toggle
+                          checked={contact.enabled}
+                          label={`Enable ${contact.name}`}
+                          onToggle={() =>
+                            handleUpdateContact(contact.id, {
+                              enabled: !contact.enabled,
+                            })
+                          }
+                        />
+                        <button
+                          type="button"
+                          onClick={() => startEditContact(contact)}
+                          aria-label={`Edit ${contact.name}`}
+                          className="w-7 h-7 rounded-lg text-[#C4A468] hover:text-[#F2EFE9] hover:bg-[#3D2E12]/60 flex items-center justify-center transition-colors"
+                        >
+                          <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveContact(contact.id)}
+                          aria-label={`Delete ${contact.name}`}
+                          className="w-7 h-7 rounded-lg text-[#94A39B] hover:text-[#FCA5A5] hover:bg-crimson-soft flex items-center justify-center transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Per-Contact Channel Routing */}
+                    <div
+                      className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#0A0F0D] border border-[#2D423A]"
+                      role="radiogroup"
+                      aria-label={`Channel for ${contact.name}`}
+                    >
+                      {(['whatsapp', 'sms', 'both'] as const).map((ch) => {
+                        const active = contact.channel === ch;
+                        return (
+                          <button
+                            key={ch}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() =>
+                              handleUpdateContact(contact.id, { channel: ch })
+                            }
+                            className={`h-7 rounded-md text-[11px] font-semibold capitalize transition-colors ${
+                              active
+                                ? 'ping-btn-gold'
+                                : 'text-[#94A39B] hover:text-[#F2EFE9]'
+                            }`}
+                          >
+                            {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-
-                  {/* Per-Contact Channel Routing */}
-                  <div
-                    className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#0A0F0D] border border-[#2D423A]"
-                    role="radiogroup"
-                    aria-label={`Channel for ${contact.name}`}
-                  >
-                    {(['whatsapp', 'sms', 'both'] as const).map((ch) => {
-                      const active = contact.channel === ch;
-                      return (
-                        <button
-                          key={ch}
-                          type="button"
-                          role="radio"
-                          aria-checked={active}
-                          onClick={() =>
-                            handleUpdateContact(contact.id, { channel: ch })
-                          }
-                          className={`h-7 rounded-md text-[11px] font-semibold capitalize transition-colors ${
-                            active
-                              ? 'ping-btn-gold'
-                              : 'text-[#94A39B] hover:text-[#F2EFE9]'
-                          }`}
-                        >
-                          {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
 
             {showAddContact && (
@@ -366,6 +515,13 @@ export default function SettingsView({
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Contact name (e.g. Amma)"
+                  className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={newRelation}
+                  onChange={(e) => setNewRelation(e.target.value)}
+                  placeholder="Relation (optional, e.g. Mother, Father, Friend)"
                   className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
                 />
                 <input
