@@ -1,14 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { AudioClassifier } from '@mediapipe/tasks-audio';
 import { MicStatus, PatternMode } from '../types';
 import {
   countPhraseOccurrences,
   isSpeechRecognitionSupported,
   ResolvedTrigger,
 } from '../utils/triggers';
+import {
+  getExpectedCategoryLabel,
+  getOrCreateYamnetClassifier,
+  isYamnetPreset,
+  matchYamnetCategories,
+  resampleTo16kHz,
+  YAMNET_SAMPLE_RATE,
+  YAMNET_WINDOW_SAMPLES,
+} from '../utils/yamnetClassifier';
 import { triggerHaptic } from '../utils/alarm';
 
 interface UseAudioDetectorOptions {
-  threshold: number; // 0.1 - 0.9 normalized peak
+  threshold: number; // 0.1 - 0.9 normalized peak / min confidence
   pattern: PatternMode;
   activeTrigger?: ResolvedTrigger;
   enabledTriggers?: ResolvedTrigger[];
@@ -63,6 +73,9 @@ type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 const SOUND_DEBOUNCE_MS = 250;
 const SOUND_WINDOW_MS = 3500;
+const YAMNET_DEBOUNCE_MS = 300;
+const YAMNET_WINDOW_MS = 4000;
+const YAMNET_CLASSIFY_INTERVAL_MS = 260;
 const SPEECH_MATCH_DEBOUNCE_MS = 400;
 const RESUME_COOLDOWN_MS = 450;
 const WAVEFORM_BARS = 56;
@@ -101,10 +114,10 @@ function getFallbackTrigger(pattern: PatternMode): ResolvedTrigger {
         : '3 sharp claps to trigger SOS',
     unitLabel: pattern === 'cough-test' ? 'COUGH' : 'CLAP',
     requiredSpikes,
-    windowMs: SOUND_WINDOW_MS,
-    debounceMs: SOUND_DEBOUNCE_MS,
-    minIntervalMs: SOUND_DEBOUNCE_MS,
-    maxIntervalMs: SOUND_WINDOW_MS,
+    windowMs: YAMNET_WINDOW_MS,
+    debounceMs: YAMNET_DEBOUNCE_MS,
+    minIntervalMs: YAMNET_DEBOUNCE_MS,
+    maxIntervalMs: YAMNET_WINDOW_MS,
     mode: 'impulse',
     thresholdOverride: null,
     spectralFingerprint: null,
@@ -127,24 +140,34 @@ export function useAudioDetector({
   onPermissionChange,
 }: UseAudioDetectorOptions) {
   const [isListening, setIsListening] = useState(false);
+  const [isModelLoading, setIsModelLoading] = useState(false);
   const [micStatus, setMicStatus] = useState<MicStatus>('idle');
   const [spikeCount, setSpikeCount] = useState(0);
   const [speechMatchCount, setSpeechMatchCount] = useState(0);
   const [lastHeardTranscript, setLastHeardTranscript] = useState('');
+  const [liveStatusText, setLiveStatusText] = useState('');
   const [peakLevel, setPeakLevel] = useState(0);
   const [noiseFloor, setNoiseFloor] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const processorRef = useRef<ScriptProcessorNode | null>(null);
+  const silentGainRef = useRef<GainNode | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafIdRef = useRef<number | null>(null);
   const windowTimerRef = useRef<number | null>(null);
+  const classifyTimerRef = useRef<number | null>(null);
+  const classifierRef = useRef<AudioClassifier | null>(null);
+  const ringBufferRef = useRef<Float32Array>(
+    new Float32Array(YAMNET_WINDOW_SAMPLES)
+  );
+  const ringFilledRef = useRef(false);
   const speechRef = useRef<SpeechRecognitionLike | null>(null);
   const wantSpeechRef = useRef(false);
   const isListeningRef = useRef(false);
 
-  // Mutable refs for animation/speech loops without restarting streams
+  // Mutable refs for animation/classification/speech loops without restarting streams
   const thresholdRef = useRef(threshold);
   const patternRef = useRef(pattern);
   const activeTriggerRef = useRef<ResolvedTrigger | undefined>(activeTrigger);
@@ -161,6 +184,7 @@ export function useAudioDetector({
   const pausedForAlertRef = useRef(false);
   const displayedCountRef = useRef(0);
   const displayedSpeechRef = useRef(0);
+  const lastIgnoredUpdateRef = useRef(0);
 
   thresholdRef.current = threshold;
   patternRef.current = pattern;
@@ -207,10 +231,18 @@ export function useAudioDetector({
     }
   }, []);
 
+  const clearClassifyTimer = useCallback(() => {
+    if (classifyTimerRef.current !== null) {
+      window.clearInterval(classifyTimerRef.current);
+      classifyTimerRef.current = null;
+    }
+  }, []);
+
   const resetSpikes = useCallback(() => {
     triggerStatesRef.current.clear();
     updateDisplayedCount(0);
     updateSpeechCount(0);
+    setLiveStatusText('');
   }, [updateDisplayedCount, updateSpeechCount]);
 
   const getRuntimeState = (id: string): TriggerRuntimeState => {
@@ -260,9 +292,16 @@ export function useAudioDetector({
       scoreOrPeak: number,
       now: number,
       isPrimaryDisplay: boolean,
-      repeatHits = 1
+      repeatHits = 1,
+      statusSuffix?: string
     ): boolean => {
-      const windowMs = trigger.mode === 'phrase' ? trigger.windowMs : Math.max(SOUND_WINDOW_MS, trigger.windowMs);
+      const isPresetYamnet = !trigger.isCustom && isYamnetPreset(trigger.id);
+      const windowMs =
+        trigger.mode === 'phrase'
+          ? trigger.windowMs
+          : isPresetYamnet
+          ? YAMNET_WINDOW_MS
+          : Math.max(SOUND_WINDOW_MS, trigger.windowMs);
       const recent = state.timestamps.filter((t) => now - t <= windowMs);
 
       for (let i = 0; i < repeatHits; i++) {
@@ -274,12 +313,22 @@ export function useAudioDetector({
       const clampedCount = Math.min(trigger.requiredSpikes, recent.length);
       if (isPrimaryDisplay) {
         updateDisplayedCount(clampedCount);
+        if (isPresetYamnet) {
+          setLiveStatusText(
+            `Detected: ${clampedCount} / ${trigger.requiredSpikes}${statusSuffix ? ` (${statusSuffix})` : ''}`
+          );
+        }
       }
       if (trigger.mode === 'phrase') {
         updateSpeechCount(clampedCount);
       }
 
-      onSpikeRef.current(clampedCount, trigger.requiredSpikes, scoreOrPeak, trigger);
+      onSpikeRef.current(
+        clampedCount,
+        trigger.requiredSpikes,
+        scoreOrPeak,
+        trigger
+      );
 
       if (recent.length >= trigger.requiredSpikes) {
         pausedForAlertRef.current = true;
@@ -337,7 +386,7 @@ export function useAudioDetector({
     return triggered;
   }, [getArmedTriggerList, registerMatchForTrigger]);
 
-  // Periodically expire phrase & tap counters on window expiry
+  // Periodically expire phrase, tap & YAMNet counters on window expiry
   const startWindowExpiryLoop = useCallback(() => {
     clearWindowTimer();
     windowTimerRef.current = window.setInterval(() => {
@@ -346,14 +395,25 @@ export function useAudioDetector({
       const armed = getArmedTriggerList();
       const primaryId = activeTriggerRef.current?.id || armed[0]?.id;
       for (const trig of armed) {
-        if (trig.mode !== 'phrase' && trig.mode !== 'tap') continue;
+        const isPresetYamnet = !trig.isCustom && isYamnetPreset(trig.id);
+        if (
+          trig.mode !== 'phrase' &&
+          trig.mode !== 'tap' &&
+          !isPresetYamnet
+        ) {
+          continue;
+        }
+        const windowMs = isPresetYamnet ? YAMNET_WINDOW_MS : trig.windowMs;
         const state = triggerStatesRef.current.get(trig.id);
         if (!state || state.timestamps.length === 0) continue;
-        const kept = state.timestamps.filter((t) => now - t <= trig.windowMs);
+        const kept = state.timestamps.filter((t) => now - t <= windowMs);
         if (kept.length !== state.timestamps.length) {
           state.timestamps = kept;
           if (trig.id === primaryId) {
             updateDisplayedCount(kept.length);
+            if (isPresetYamnet && kept.length === 0) {
+              setLiveStatusText(`Detected: 0 / ${trig.requiredSpikes}`);
+            }
           }
           if (trig.mode === 'phrase') {
             updateSpeechCount(kept.length);
@@ -361,7 +421,12 @@ export function useAudioDetector({
         }
       }
     }, 250);
-  }, [clearWindowTimer, getArmedTriggerList, updateDisplayedCount, updateSpeechCount]);
+  }, [
+    clearWindowTimer,
+    getArmedTriggerList,
+    updateDisplayedCount,
+    updateSpeechCount,
+  ]);
 
   const startSpeechLoop = useCallback(() => {
     const armed = getArmedTriggerList();
@@ -406,7 +471,8 @@ export function useAudioDetector({
       const activePhraseTriggers = currentArmed.filter(
         (t) => t.mode === 'phrase' && t.phrase && t.registered
       );
-      const primaryId = activeTriggerRef.current?.id || activePhraseTriggers[0]?.id;
+      const primaryId =
+        activeTriggerRef.current?.id || activePhraseTriggers[0]?.id;
 
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
@@ -518,9 +584,27 @@ export function useAudioDetector({
     isListeningRef.current = false;
     stopSpeech();
     clearWindowTimer();
+    clearClassifyTimer();
     if (rafIdRef.current !== null) {
       cancelAnimationFrame(rafIdRef.current);
       rafIdRef.current = null;
+    }
+    if (processorRef.current) {
+      processorRef.current.onaudioprocess = null;
+      try {
+        processorRef.current.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      processorRef.current = null;
+    }
+    if (silentGainRef.current) {
+      try {
+        silentGainRef.current.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      silentGainRef.current = null;
     }
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
@@ -531,18 +615,28 @@ export function useAudioDetector({
       audioCtxRef.current = null;
     }
     analyserRef.current = null;
+    ringBufferRef.current = new Float32Array(YAMNET_WINDOW_SAMPLES);
+    ringFilledRef.current = false;
     waveformRef.current = new Float32Array(WAVEFORM_BARS);
     triggerStatesRef.current.clear();
     pausedForAlertRef.current = false;
     noiseFloorRef.current = 0.02;
+    setIsModelLoading(false);
     setIsListening(false);
     setMicStatus('idle');
     updateDisplayedCount(0);
     updateSpeechCount(0);
     setLastHeardTranscript('');
+    setLiveStatusText('');
     setPeakLevel(0);
     setNoiseFloor(0);
-  }, [clearWindowTimer, stopSpeech, updateDisplayedCount, updateSpeechCount]);
+  }, [
+    clearClassifyTimer,
+    clearWindowTimer,
+    stopSpeech,
+    updateDisplayedCount,
+    updateSpeechCount,
+  ]);
 
   const start = useCallback(async (): Promise<boolean> => {
     setMicError(null);
@@ -592,7 +686,7 @@ export function useAudioDetector({
       return true;
     }
 
-    // 3. Sound Triggers — clean, immediate microphone impulse/volume-peak detection
+    // 3. Sound Triggers — MediaPipe YAMNet for built-in presets, impulse detection for custom sounds
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices ||
@@ -606,9 +700,32 @@ export function useAudioDetector({
       return false;
     }
 
+    const needsYamnet = armed.some((t) => !t.isCustom && isYamnetPreset(t.id));
+
     setMicStatus('requesting');
 
     try {
+      // Lazy-load YAMNet model on first start for a built-in Sound preset
+      if (needsYamnet) {
+        setIsModelLoading(true);
+        setLiveStatusText('Loading AI sound model...');
+        try {
+          classifierRef.current = await getOrCreateYamnetClassifier();
+        } catch (modelErr) {
+          const msg =
+            modelErr instanceof Error
+              ? `Could not load AI sound model: ${modelErr.message}`
+              : 'Could not load AI sound model. Check your internet connection and retry.';
+          setIsModelLoading(false);
+          setLiveStatusText('');
+          setMicError(msg);
+          setMicStatus('error');
+          onPermissionRef.current?.('error', msg);
+          return false;
+        }
+        setIsModelLoading(false);
+      }
+
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: false,
@@ -626,7 +743,13 @@ export function useAudioDetector({
         throw new Error('Web Audio API is not supported in this browser.');
       }
 
-      const ctx = new AudioCtx();
+      // Request 16 kHz directly for YAMNet; fallback resampler handles browsers that ignore it
+      let ctx: AudioContext;
+      try {
+        ctx = new AudioCtx({ sampleRate: YAMNET_SAMPLE_RATE });
+      } catch {
+        ctx = new AudioCtx();
+      }
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
@@ -639,11 +762,154 @@ export function useAudioDetector({
       source.connect(analyser);
       analyserRef.current = analyser;
 
+      // Capture live mono PCM audio into rolling 15,600-sample 16 kHz buffer for YAMNet
+      if (needsYamnet) {
+        const processor = ctx.createScriptProcessor(4096, 1, 1);
+        const silentGain = ctx.createGain();
+        silentGain.gain.value = 0;
+
+        processor.onaudioprocess = (ev) => {
+          const raw = ev.inputBuffer.getChannelData(0);
+          const chunk =
+            ctx.sampleRate === YAMNET_SAMPLE_RATE
+              ? raw
+              : resampleTo16kHz(raw, ctx.sampleRate);
+
+          const buf = ringBufferRef.current;
+          if (chunk.length >= buf.length) {
+            buf.set(chunk.subarray(chunk.length - buf.length));
+            ringFilledRef.current = true;
+          } else {
+            buf.copyWithin(0, chunk.length);
+            buf.set(chunk, buf.length - chunk.length);
+            ringFilledRef.current = true;
+          }
+        };
+
+        source.connect(processor);
+        processor.connect(silentGain);
+        silentGain.connect(ctx.destination);
+        processorRef.current = processor;
+        silentGainRef.current = silentGain;
+      }
+
       const timeDomain = new Float32Array(analyser.fftSize);
       isListeningRef.current = true;
       setIsListening(true);
       setMicStatus('listening');
+      if (needsYamnet) {
+        const primary = activeTriggerRef.current || armed[0];
+        setLiveStatusText(`Detected: 0 / ${primary.requiredSpikes}`);
+      }
+      startWindowExpiryLoop();
       onPermissionRef.current?.('listening');
+
+      // Periodically classify rolling 16 kHz window with MediaPipe YAMNet
+      if (needsYamnet) {
+        classifyTimerRef.current = window.setInterval(() => {
+          if (
+            !isListeningRef.current ||
+            pausedForAlertRef.current ||
+            !ringFilledRef.current ||
+            !classifierRef.current ||
+            performance.now() < resumeCooldownUntilRef.current
+          ) {
+            return;
+          }
+
+          const windowData = ringBufferRef.current;
+          // Skip dead silence so UI stays clean and CPU stays low
+          let sumSq = 0;
+          for (let i = 0; i < windowData.length; i += 4) {
+            sumSq += windowData[i] * windowData[i];
+          }
+          const rms = Math.sqrt(sumSq / (windowData.length / 4));
+          if (rms < 0.012) {
+            return;
+          }
+
+          let results;
+          try {
+            results = classifierRef.current.classify(
+              windowData,
+              YAMNET_SAMPLE_RATE
+            );
+          } catch (err) {
+            console.debug('[Ping][YAMNet] classify error:', err);
+            return;
+          }
+
+          const categories = results?.[0]?.classifications?.[0]?.categories;
+          if (!categories || categories.length === 0) return;
+
+          const now = performance.now();
+          const yamnetTriggers = getArmedTriggerList().filter(
+            (t) => !t.isCustom && isYamnetPreset(t.id)
+          );
+          const primaryId =
+            activeTriggerRef.current?.id || yamnetTriggers[0]?.id;
+          // Tie minimum YAMNet confidence directly to Sensitivity slider
+          const minConfidence = Math.min(0.85, Math.max(0.15, thresholdRef.current));
+
+          let spikedThisCycle = false;
+
+          for (const trig of yamnetTriggers) {
+            const state = getRuntimeState(trig.id);
+            const isPrimary = trig.id === primaryId;
+
+            if (
+              state.timestamps.length > 0 &&
+              now - state.timestamps[0] > YAMNET_WINDOW_MS
+            ) {
+              state.timestamps = state.timestamps.filter(
+                (t) => now - t <= YAMNET_WINDOW_MS
+              );
+              if (isPrimary) {
+                updateDisplayedCount(state.timestamps.length);
+              }
+            }
+
+            const match = matchYamnetCategories(
+              trig.id,
+              categories,
+              minConfidence
+            );
+
+            if (match.matched && match.matchedCategory) {
+              if (now - state.lastSpikeTime < YAMNET_DEBOUNCE_MS) {
+                continue;
+              }
+              const pct = Math.round(match.matchedScore * 100);
+              spikedThisCycle = true;
+              const fired = registerMatchForTrigger(
+                trig,
+                state,
+                match.matchedScore,
+                now,
+                isPrimary,
+                1,
+                `${match.matchedCategory} ${pct}%`
+              );
+              if (fired) break;
+            } else if (
+              isPrimary &&
+              match.topCategory &&
+              match.topScore >= 0.25 &&
+              now - lastIgnoredUpdateRef.current >= 450
+            ) {
+              lastIgnoredUpdateRef.current = now;
+              const expected = getExpectedCategoryLabel(trig.id);
+              setLiveStatusText(
+                `Ignored: ${match.topCategory} (waiting for ${expected})`
+              );
+            }
+          }
+
+          if (spikedThisCycle) {
+            triggerHaptic(55);
+          }
+        }, YAMNET_CLASSIFY_INTERVAL_MS);
+      }
 
       let frameCounter = 0;
 
@@ -672,7 +938,6 @@ export function useAudioDetector({
         const rms = Math.sqrt(sumSq / timeDomain.length);
         const level = Math.min(1, Math.max(maxAbs, rms * 1.4));
 
-        // Gently track steady ambient noise floor
         if (level < thresholdRef.current * 0.9) {
           noiseFloorRef.current = noiseFloorRef.current * 0.96 + rms * 0.04;
         }
@@ -683,65 +948,67 @@ export function useAudioDetector({
           setNoiseFloor(noiseFloorRef.current);
         }
 
-        const now = performance.now();
-
+        // Custom (non-YAMNet) sound triggers still use clean volume-peak detection
         if (
           !pausedForAlertRef.current &&
-          now >= resumeCooldownUntilRef.current
+          nowMs() >= resumeCooldownUntilRef.current
         ) {
-          const soundList = getArmedTriggerList().filter(
-            (t) => t.mode === 'impulse' || t.mode === 'sustained'
+          const customSoundList = getArmedTriggerList().filter(
+            (t) =>
+              t.isCustom && (t.mode === 'impulse' || t.mode === 'sustained')
           );
-          const primaryId = activeTriggerRef.current?.id || soundList[0]?.id;
+          if (customSoundList.length > 0) {
+            const now = nowMs();
+            const primaryId =
+              activeTriggerRef.current?.id || customSoundList[0]?.id;
+            let spikedThisFrame = false;
 
-          let spikedThisFrame = false;
+            for (const trig of customSoundList) {
+              const state = getRuntimeState(trig.id);
+              const isPrimary = trig.id === primaryId;
+              const windowMs = Math.max(SOUND_WINDOW_MS, trig.windowMs);
 
-          for (const trig of soundList) {
-            const state = getRuntimeState(trig.id);
-            const isPrimary = trig.id === primaryId;
-            const windowMs = Math.max(SOUND_WINDOW_MS, trig.windowMs);
+              if (
+                state.timestamps.length > 0 &&
+                now - state.timestamps[0] > windowMs
+              ) {
+                state.timestamps = state.timestamps.filter(
+                  (t) => now - t <= windowMs
+                );
+                if (isPrimary) {
+                  updateDisplayedCount(state.timestamps.length);
+                }
+              }
 
-            if (
-              state.timestamps.length > 0 &&
-              now - state.timestamps[0] > windowMs
-            ) {
-              state.timestamps = state.timestamps.filter(
-                (t) => now - t <= windowMs
+              const baseThreshold =
+                typeof trig.thresholdOverride === 'number'
+                  ? trig.thresholdOverride
+                  : thresholdRef.current;
+              const effectiveThreshold = Math.min(
+                0.95,
+                Math.max(baseThreshold, noiseFloorRef.current * 1.6)
               );
-              if (isPrimary) {
-                updateDisplayedCount(state.timestamps.length);
+              const debounceMs = trig.debounceMs || SOUND_DEBOUNCE_MS;
+
+              if (
+                level >= effectiveThreshold &&
+                now - state.lastSpikeTime >= debounceMs
+              ) {
+                spikedThisFrame = true;
+                const fired = registerMatchForTrigger(
+                  trig,
+                  state,
+                  level,
+                  now,
+                  isPrimary
+                );
+                if (fired) break;
               }
             }
 
-            // Connect directly to the user's Sensitivity slider (with gentle noise floor guard)
-            const baseThreshold =
-              typeof trig.thresholdOverride === 'number'
-                ? trig.thresholdOverride
-                : thresholdRef.current;
-            const effectiveThreshold = Math.min(
-              0.95,
-              Math.max(baseThreshold, noiseFloorRef.current * 1.6)
-            );
-            const debounceMs = trig.debounceMs || SOUND_DEBOUNCE_MS;
-
-            if (
-              level >= effectiveThreshold &&
-              now - state.lastSpikeTime >= debounceMs
-            ) {
-              spikedThisFrame = true;
-              const fired = registerMatchForTrigger(
-                trig,
-                state,
-                level,
-                now,
-                isPrimary
-              );
-              if (fired) break;
+            if (spikedThisFrame) {
+              triggerHaptic(55);
             }
-          }
-
-          if (spikedThisFrame) {
-            triggerHaptic(55);
           }
         }
 
@@ -783,10 +1050,12 @@ export function useAudioDetector({
 
   return {
     isListening,
+    isModelLoading,
     micStatus,
     spikeCount,
     speechMatchCount,
     lastHeardTranscript,
+    liveStatusText,
     peakLevel,
     noiseFloor,
     micError,
@@ -797,4 +1066,8 @@ export function useAudioDetector({
     registerScreenTap,
     setPaused,
   };
+}
+
+function nowMs(): number {
+  return performance.now();
 }

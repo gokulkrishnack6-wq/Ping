@@ -1003,11 +1003,21 @@ export default function App() {
                       spikeCount={audio.spikeCount}
                       isListening={audio.isListening}
                     />
-                    <div className="flex items-center justify-between text-[11px] text-on-surface-variant tabular-nums">
-                      <span>
-                        Detected: <strong className="text-sand-beige">{audio.spikeCount} / {requiredSpikes}</strong>
+                    <div className="flex items-center justify-between gap-2 text-[11px] text-on-surface-variant tabular-nums">
+                      <span className="truncate font-medium text-sand-beige">
+                        {audio.isModelLoading
+                          ? 'Loading AI sound model...'
+                          : audio.liveStatusText
+                          ? audio.liveStatusText
+                          : `Detected: ${audio.spikeCount} / ${requiredSpikes}`}
                       </span>
-                      <span>3.5s window · 250ms debounce</span>
+                      {!audio.isModelLoading && (
+                        <span className="shrink-0">
+                          {activeTrigger.isCustom
+                            ? '3.5s · 250ms'
+                            : '4s · 300ms'}
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1067,7 +1077,9 @@ export default function App() {
                     isArmed ? 'ping-btn-dark' : 'ping-btn-gold'
                   }`}
                 >
-                  {audio.micStatus === 'requesting' ? (
+                  {audio.isModelLoading ? (
+                    <span>Loading AI sound model...</span>
+                  ) : audio.micStatus === 'requesting' ? (
                     <span>Requesting Mic...</span>
                   ) : isArmed ? (
                     <>
