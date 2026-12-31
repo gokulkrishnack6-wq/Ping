@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AudioWaveform, BatteryLow, Mic, MicOff, Square, User, X } from 'lucide-react';
+import { BatteryLow, Mic, MicOff, Square, User, X } from 'lucide-react';
 import ActivityView from './components/ActivityView';
 import BottomNav, { MainTab } from './components/BottomNav';
 import CountdownOverlay from './components/CountdownOverlay';
@@ -640,20 +640,19 @@ export default function App() {
 
   return (
     <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
-      <div className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-[#2D423A] flex flex-col overflow-hidden">
+      <div className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-outline flex flex-col overflow-hidden">
         {/* Screen 2: Main Monitoring Dashboard (Home) */}
         {activeTab === 'home' && (
           <div className="flex-1 min-h-0 flex flex-col justify-between">
-            {/* 1. Top Bar (56px, deep forest charcoal, subtle bottom border) */}
+            {/* 1. Top Bar (56px, surface, subtle bottom border) */}
             <header className="shrink-0 h-[56px] ping-header px-4 flex items-center justify-between gap-2 relative z-10">
               <div className="flex items-center gap-2 shrink-0">
-                <span
-                  className="w-8 h-8 rounded-full bg-gradient-to-br from-[#C4A468] to-[#B5945A] text-[#0A0F0D] flex items-center justify-center shadow-[0_0_16px_rgba(196,164,104,0.28)]"
-                  aria-hidden="true"
-                >
-                  <AudioWaveform className="w-4 h-4" />
-                </span>
-                <span className="text-[17px] font-extrabold tracking-tight text-[#F2EFE9]">
+                <img
+                  src="/ping-icon.png"
+                  alt="Ping"
+                  className="w-8 h-8 object-contain shrink-0"
+                />
+                <span className="font-display text-[17px] font-extrabold tracking-tight text-sand-beige">
                   PING
                 </span>
               </div>
@@ -662,13 +661,13 @@ export default function App() {
                 role="status"
                 className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold ${
                   isArmed
-                    ? 'bg-[#1F5A45]/65 border border-[#34D399]/35 text-[#F2EFE9] shadow-[0_0_14px_rgba(52,211,153,0.18)]'
-                    : 'bg-[#14211C] border border-[#2D423A] text-[#94A39B]'
+                    ? 'bg-gradient-to-r from-olive-green/50 via-deep-teal to-surface-container border border-olive-green text-sand-beige'
+                    : 'bg-surface-container border border-outline text-on-surface-variant'
                 }`}
               >
                 <span
                   className={`w-2 h-2 rounded-full ${
-                    isArmed ? 'bg-[#34D399] shadow-[0_0_8px_#34D399]' : 'bg-[#94A39B]/60'
+                    isArmed ? 'bg-terracotta-clay' : 'bg-on-surface-variant/60'
                   }`}
                   aria-hidden="true"
                 />
@@ -679,7 +678,7 @@ export default function App() {
                 type="button"
                 onClick={() => setActiveTab('settings')}
                 aria-label="Profile and Settings"
-                className="w-9 h-9 rounded-full bg-[#14211C] border border-[#2D423A] flex items-center justify-center text-[#C4A468] hover:text-[#F2EFE9] hover:border-[#C4A468]/50 transition-colors shrink-0"
+                className="w-9 h-9 rounded-full bg-surface-container border border-outline flex items-center justify-center text-sand-beige hover:bg-surface-container-high transition-colors shrink-0"
               >
                 <User className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -690,11 +689,11 @@ export default function App() {
               {lowBatteryBanner && (
                 <div
                   role="alert"
-                  className="shrink-0 rounded-xl bg-[#3D2E12]/90 border border-[#C4A468]/45 px-3 py-2 flex items-start justify-between gap-2 text-[11.5px] font-medium text-[#E5C787]"
+                  className="shrink-0 rounded-xl bg-secondary-container border border-terracotta-clay/60 px-3 py-2 flex items-start justify-between gap-2 text-[11.5px] font-medium text-sand-beige"
                 >
                   <span className="inline-flex items-start gap-1.5 leading-snug">
                     <BatteryLow
-                      className="w-4 h-4 shrink-0 mt-0.5 text-[#C4A468]"
+                      className="w-4 h-4 shrink-0 mt-0.5 text-terracotta-clay"
                       aria-hidden="true"
                     />
                     <span>{lowBatteryBanner}</span>
@@ -703,7 +702,7 @@ export default function App() {
                     type="button"
                     onClick={() => setLowBatteryBanner(null)}
                     aria-label="Dismiss low battery warning"
-                    className="p-0.5 text-[#C4A468]/80 hover:text-[#F2EFE9] shrink-0"
+                    className="p-0.5 text-on-surface-variant hover:text-sand-beige shrink-0"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
@@ -723,28 +722,28 @@ export default function App() {
                   >
                     <span
                       className={`w-1 h-3 rounded-full ${
-                        isArmed ? 'bg-[#C4A468]/60' : 'bg-[#2D423A]'
+                        isArmed ? 'bg-olive-green' : 'bg-outline'
                       }`}
                     />
                     <span
                       className={`w-1 h-5 rounded-full ${
-                        isArmed ? 'bg-[#E5C787]/85 shadow-[0_0_6px_rgba(196,164,104,0.45)]' : 'bg-[#2D423A]'
+                        isArmed ? 'bg-sand-beige/85' : 'bg-outline'
                       }`}
                     />
                     <span
                       className={`w-1 h-3.5 rounded-full ${
-                        isArmed ? 'bg-[#C4A468]/60' : 'bg-[#2D423A]'
+                        isArmed ? 'bg-terracotta-clay/80' : 'bg-outline'
                       }`}
                     />
                   </div>
 
-                  {/* 3 Concentric Antique-Gold Glow Rings + Central Mic Button */}
+                  {/* 3 Concentric Stitch Rings + Central Mic Button */}
                   <div className="relative w-40 h-40 flex items-center justify-center">
                     <span
                       className={`absolute inset-0 rounded-full border ${
                         isArmed
                           ? 'ping-gold-ring-outer animate-ring-pulse-light'
-                          : 'border-[#2D423A] bg-[#14211C]/35'
+                          : 'border-outline bg-surface-container/35'
                       }`}
                       aria-hidden="true"
                     />
@@ -752,7 +751,7 @@ export default function App() {
                       className={`absolute inset-3.5 rounded-full border ${
                         isArmed
                           ? 'ping-gold-ring-mid animate-ring-pulse-light'
-                          : 'border-[#2D423A] bg-[#14211C]/35'
+                          : 'border-outline bg-surface-container/35'
                       }`}
                       style={{ animationDelay: '0.4s' }}
                       aria-hidden="true"
@@ -761,7 +760,7 @@ export default function App() {
                       className={`absolute inset-7 rounded-full border ${
                         isArmed
                           ? 'ping-gold-ring-inner'
-                          : 'border-[#C4A468]/22 bg-[#14211C]/55'
+                          : 'border-outline/70 bg-surface-container/55'
                       }`}
                       aria-hidden="true"
                     />
@@ -792,44 +791,44 @@ export default function App() {
                   >
                     <span
                       className={`w-1 h-3.5 rounded-full ${
-                        isArmed ? 'bg-[#C4A468]/60' : 'bg-[#2D423A]'
+                        isArmed ? 'bg-terracotta-clay/80' : 'bg-outline'
                       }`}
                     />
                     <span
                       className={`w-1 h-5 rounded-full ${
-                        isArmed ? 'bg-[#E5C787]/85 shadow-[0_0_6px_rgba(196,164,104,0.45)]' : 'bg-[#2D423A]'
+                        isArmed ? 'bg-sand-beige/85' : 'bg-outline'
                       }`}
                     />
                     <span
                       className={`w-1 h-3 rounded-full ${
-                        isArmed ? 'bg-[#C4A468]/60' : 'bg-[#2D423A]'
+                        isArmed ? 'bg-olive-green' : 'bg-outline'
                       }`}
                     />
                   </div>
                 </div>
 
                 <div className="relative z-10 flex flex-col gap-0.5">
-                  <h1 className="text-[20px] font-bold tracking-tight text-[#F2EFE9] leading-tight">
+                  <h1 className="font-headline text-[20px] font-bold tracking-tight text-sand-beige leading-tight">
                     {isArmed
                       ? 'Listening for your safety'
                       : 'Tap to start monitoring'}
                   </h1>
-                  <p className="text-[13px] text-[#94A39B]">{patternSubtitle}</p>
+                  <p className="text-[13px] text-on-surface-variant">{patternSubtitle}</p>
                 </div>
 
                 {audio.micError && (
-                  <p className="relative z-10 w-full rounded-xl bg-crimson-soft border border-crimson-border px-3 py-2 text-[12px] font-medium text-[#FCA5A5]">
+                  <p className="relative z-10 w-full rounded-xl bg-error-container border border-error/50 px-3 py-2 text-[12px] font-medium text-on-error-container">
                     {audio.micError}
                   </p>
                 )}
               </section>
 
               {/* 3. Compact Audio & Clap Card */}
-              <article className="shrink-0 safety-card rounded-2xl p-3.5 flex flex-col gap-2.5">
+              <article className="shrink-0 ping-wave-card rounded-2xl p-3.5 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between text-[10.5px] font-bold tracking-[0.08em] uppercase">
-                  <span className="text-ink-muted">AMBIENT SOUND</span>
+                  <span className="text-on-surface-variant">AMBIENT SOUND</span>
                   <span
-                    className={isArmed ? 'text-[#34D399]' : 'text-[#94A39B]'}
+                    className={isArmed ? 'text-sand-beige' : 'text-on-surface-variant'}
                   >
                     {isArmed ? 'AUDIO ACTIVE' : 'AUDIO IDLE'}
                   </span>
@@ -843,12 +842,12 @@ export default function App() {
                   isListening={audio.isListening}
                 />
 
-                <div className="pt-2 border-t border-border flex flex-col gap-2">
+                <div className="pt-2 border-t border-outline flex flex-col gap-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] font-bold tracking-[0.08em] uppercase text-ink-muted">
+                    <span className="text-[10.5px] font-bold tracking-[0.08em] uppercase text-on-surface-variant">
                       CLAP DETECTION
                     </span>
-                    <span className="text-[11px] text-ink-muted tabular-nums">
+                    <span className="text-[11px] text-on-surface-variant tabular-nums">
                       {audio.spikeCount > 0
                         ? `Waiting for ${remainingClaps} more within 2.5s`
                         : 'Ready'}
@@ -863,8 +862,8 @@ export default function App() {
                           key={idx}
                           className={`h-8 rounded-full flex items-center justify-center text-[10.5px] font-bold tracking-wide transition-colors ${
                             detected
-                              ? 'bg-[#5C4314] border border-[#C4A468]/65 text-[#F2EFE9] shadow-[0_0_12px_rgba(196,164,104,0.28)]'
-                              : 'bg-[#0A0F0D]/75 border border-[#2D423A] text-[#94A39B]'
+                              ? 'bg-gradient-to-br from-sand-beige to-terracotta-clay text-on-primary border border-sand-beige/60'
+                              : 'bg-surface/75 border border-outline text-on-surface-variant'
                           }`}
                         >
                           {detected ? `CLAP ${idx + 1} ✓` : `CLAP ${idx + 1}`}
@@ -905,7 +904,7 @@ export default function App() {
                     audio.setPaused(true);
                     startCountdown('One-tap SOS activated');
                   }}
-                  className="h-12 px-4 rounded-xl bg-gradient-to-b from-[#DC2626] to-[#991B1B] hover:from-[#EF4444] hover:to-[#B91C1C] border border-[#FCA5A5]/25 active:scale-[0.98] transition-all text-white text-[13.5px] font-extrabold tracking-wide shrink-0 shadow-[0_6px_16px_rgba(153,27,27,0.42)]"
+                  className="h-12 px-4 rounded-xl bg-error-deep hover:bg-error border border-error active:scale-[0.98] transition-all text-white text-[13.5px] font-extrabold tracking-wide shrink-0"
                 >
                   SOS
                 </button>
@@ -918,17 +917,17 @@ export default function App() {
                 className="shrink-0 w-full rounded-xl ping-contact-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors"
               >
                 <div className="min-w-0">
-                  <div className="text-[10px] font-bold tracking-[0.08em] uppercase text-[#C4A468]">
+                  <div className="text-[10px] font-bold tracking-[0.08em] uppercase text-sand-beige">
                     EMERGENCY CONTACTS ({contacts.filter((c) => c.enabled).length || (settings.contactPhone ? 1 : 0)})
                   </div>
-                  <div className="text-[13.5px] font-bold text-ink truncate leading-tight mt-0.5">
+                  <div className="text-[13.5px] font-bold text-sand-beige truncate leading-tight mt-0.5">
                     {contacts.find((c) => c.enabled)?.name ||
                       settings.contactName.trim() ||
                       'Not configured'}
                     {contacts.filter((c) => c.enabled).length > 1 &&
                       ` +${contacts.filter((c) => c.enabled).length - 1} more`}
                   </div>
-                  <div className="text-[11.5px] text-ink-muted tabular-nums truncate">
+                  <div className="text-[11.5px] text-on-surface-variant tabular-nums truncate">
                     {contacts.find((c) => c.enabled)?.phone ||
                       settings.contactPhone.trim() ||
                       'Tap to add number'}
@@ -938,8 +937,8 @@ export default function App() {
                 <span
                   className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
                     audio.micStatus === 'denied' || audio.micStatus === 'error'
-                      ? 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]'
-                      : 'bg-[#1F5A45]/75 border border-[#34D399]/35 text-[#34D399]'
+                      ? 'bg-error-container border border-error/50 text-on-error-container'
+                      : 'bg-status-active-container border border-olive-green text-sand-beige'
                   }`}
                 >
                   {audio.micStatus === 'denied' || audio.micStatus === 'error'

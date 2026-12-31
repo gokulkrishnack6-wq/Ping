@@ -5,13 +5,19 @@
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0A0F0D",
-  "theme_color": "#0A0F0D",
+  "background_color": "#0B1215",
+  "theme_color": "#0B1215",
   "icons": [
     {
-      "src": "/ping-icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
+      "src": "/ping-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/ping-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
       "purpose": "any maskable"
     }
   ]

@@ -25,12 +25,12 @@ function getEventMeta(entry: ActivityLogEntry) {
       badge: lower.includes('accepted') ? 'Sent' : 'Failed',
       boxCls:
         entry.tone === 'emerald'
-          ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
-          : 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
+          ? 'bg-primary-container text-primary'
+          : 'bg-error-container text-error',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
-          : 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
+          ? 'bg-primary-container text-on-primary-container'
+          : 'bg-error-container text-on-error-container',
     };
   }
 
@@ -38,57 +38,57 @@ function getEventMeta(entry: ActivityLogEntry) {
     return {
       Icon: MessageCircle,
       badge: lower.includes('accepted') ? 'Accepted' : 'Result',
-      boxCls: 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]',
+      boxCls: 'bg-secondary-container text-secondary',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
-          : 'bg-[#3D2E12] border border-[#C4A468]/45 text-[#E5C787]',
+          ? 'bg-primary-container text-on-primary-container'
+          : 'bg-secondary-container text-on-secondary-container',
     };
   }
   if (lower.includes('sms')) {
     return {
       Icon: MessageSquare,
       badge: lower.includes('accepted') ? 'Accepted' : 'Result',
-      boxCls: 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]',
+      boxCls: 'bg-primary-container text-primary',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
-          : 'bg-[#3D2E12] border border-[#C4A468]/45 text-[#E5C787]',
+          ? 'bg-primary-container text-on-primary-container'
+          : 'bg-secondary-container text-on-secondary-container',
     };
   }
   if (lower.includes('gps') || lower.includes('location')) {
     return {
       Icon: LocateFixed,
       badge: lower.includes('retrieved') ? 'Locked' : 'GPS',
-      boxCls: 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]',
+      boxCls: 'bg-primary-container text-primary',
       pillCls:
         entry.tone === 'emerald'
-          ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
-          : 'bg-[#3D2E12] border border-[#C4A468]/45 text-[#E5C787]',
+          ? 'bg-primary-container text-on-primary-container'
+          : 'bg-secondary-container text-on-secondary-container',
     };
   }
   if (lower.includes('cancelled') || lower.includes('canceled')) {
     return {
       Icon: XCircle,
       badge: 'Safe',
-      boxCls: 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
-      pillCls: 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
+      boxCls: 'bg-surface-container-high text-on-surface-variant',
+      pillCls: 'bg-surface-container-high text-on-surface-variant',
     };
   }
   if (lower.includes('countdown') || lower.includes('sos dispatch')) {
     return {
       Icon: Timer,
       badge: 'SOS',
-      boxCls: 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
-      pillCls: 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]',
+      boxCls: 'bg-error-container text-error',
+      pillCls: 'bg-error-container text-on-error-container',
     };
   }
   if (lower.includes('spike') || lower.includes('pattern')) {
     return {
       Icon: AudioWaveform,
       badge: lower.includes('pattern') ? 'Matched' : 'Spike',
-      boxCls: 'bg-[#3D2E12] border border-[#C4A468]/50 text-[#C4A468]',
-      pillCls: 'bg-[#3D2E12] border border-[#C4A468]/50 text-[#E5C787]',
+      boxCls: 'bg-secondary-container text-secondary',
+      pillCls: 'bg-secondary-container text-on-secondary-container',
     };
   }
   if (lower.includes('deactivated') || lower.includes('denied')) {
@@ -97,12 +97,12 @@ function getEventMeta(entry: ActivityLogEntry) {
       badge: lower.includes('denied') ? 'Denied' : 'Off',
       boxCls:
         entry.tone === 'red'
-          ? 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]'
-          : 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
+          ? 'bg-error-container text-error'
+          : 'bg-surface-container-high text-on-surface-variant',
       pillCls:
         entry.tone === 'red'
-          ? 'bg-crimson-soft border border-crimson-border text-[#FCA5A5]'
-          : 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
+          ? 'bg-error-container text-on-error-container'
+          : 'bg-surface-container-high text-on-surface-variant',
     };
   }
   return {
@@ -110,12 +110,12 @@ function getEventMeta(entry: ActivityLogEntry) {
     badge: entry.tone === 'emerald' ? 'Active' : 'Info',
     boxCls:
       entry.tone === 'emerald'
-        ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
-        : 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
+        ? 'bg-primary-container text-primary'
+        : 'bg-surface-container-high text-on-surface-variant',
     pillCls:
       entry.tone === 'emerald'
-        ? 'bg-[#1F5A45]/60 border border-[#34D399]/35 text-[#34D399]'
-        : 'bg-[#0A0F0D] border border-[#2D423A] text-[#94A39B]',
+        ? 'bg-primary-container text-on-primary-container'
+        : 'bg-surface-container-high text-on-surface-variant',
   };
 }
 
@@ -123,7 +123,7 @@ export default function ActivityView({ entries, onClear }: ActivityViewProps) {
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <header className="shrink-0 h-[56px] ping-header px-5 flex items-center justify-between">
-        <h1 className="text-[18px] font-bold tracking-tight text-ink">
+        <h1 className="font-headline text-[18px] font-bold tracking-tight text-sand-beige">
           Activity Log
         </h1>
         {entries.length > 0 && (
@@ -134,7 +134,7 @@ export default function ActivityView({ entries, onClear }: ActivityViewProps) {
                 onClear();
               }
             }}
-            className="text-[13px] font-semibold text-[#FCA5A5] hover:text-white hover:underline"
+            className="text-[13px] font-semibold text-on-error-container hover:text-white hover:underline"
           >
             Clear
           </button>

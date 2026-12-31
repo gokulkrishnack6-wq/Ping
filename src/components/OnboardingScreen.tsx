@@ -119,7 +119,7 @@ export default function OnboardingScreen({
 
   return (
     <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
-      <main className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-[#2D423A] px-5 py-4 flex flex-col justify-between">
+      <main className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-outline px-5 py-4 flex flex-col justify-between">
         {/* Header */}
         <header className="shrink-0 flex flex-col gap-2.5">
           <div className="flex items-center justify-between">
@@ -128,25 +128,25 @@ export default function OnboardingScreen({
                 type="button"
                 onClick={onBack}
                 aria-label={mode === 'edit' ? 'Back to Settings' : 'Back to Welcome'}
-                className="w-10 h-10 rounded-full bg-[#14211C] border border-[#2D423A] flex items-center justify-center text-[#F2EFE9] hover:border-[#C4A468]/50 transition-colors"
+                className="w-10 h-10 rounded-xl bg-surface-container border border-outline flex items-center justify-center text-sand-beige hover:bg-surface-container-high transition-colors"
               >
                 <ArrowLeft className="w-5 h-5" aria-hidden="true" />
               </button>
             ) : (
               <span className="w-10 h-10" aria-hidden="true" />
             )}
-            <span className="text-[11px] font-bold tracking-[0.12em] uppercase text-ink-muted">
+            <span className="text-[11px] font-bold tracking-[0.12em] uppercase text-on-surface-variant">
               {mode === 'edit' ? 'EDIT PROFILE' : 'QUICK SETUP'}
             </span>
           </div>
 
           <div>
-            <h1 className="text-[22px] leading-tight font-bold tracking-tight text-ink">
+            <h1 className="font-headline text-[22px] leading-tight font-bold tracking-tight text-sand-beige">
               {mode === 'edit'
                 ? 'Edit your safety profile'
                 : 'Set up your safety profile'}
             </h1>
-            <p className="text-[13px] text-ink-muted mt-0.5">
+            <p className="text-[13px] text-on-surface-variant mt-0.5">
               Used when PING prepares your emergency alert.
             </p>
           </div>
@@ -161,12 +161,12 @@ export default function OnboardingScreen({
         >
           {/* Personal Details Card */}
           <section className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5">
-            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#C4A468]">
+            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-sand-beige">
               Personal Details
             </span>
 
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-ink-muted">
+              <span className="text-[12px] font-medium text-on-surface-variant">
                 Full name
               </span>
               <input
@@ -180,10 +180,10 @@ export default function OnboardingScreen({
                   }
                 }}
                 placeholder="e.g. Aarav Mehta"
-                className="w-full h-11 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                className="w-full h-11 px-3 rounded-xl bg-surface border border-outline text-[14px] text-sand-beige placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
               />
               {errors.userName && (
-                <span className="text-[11px] font-medium text-crimson-alert">
+                <span className="text-[11px] font-medium text-error">
                   {errors.userName}
                 </span>
               )}
@@ -192,7 +192,7 @@ export default function OnboardingScreen({
             <div className="flex flex-col gap-1">
               <label
                 htmlFor="user-phone"
-                className="text-[12px] font-medium text-ink-muted"
+                className="text-[12px] font-medium text-on-surface-variant"
               >
                 Phone number
               </label>
@@ -201,7 +201,7 @@ export default function OnboardingScreen({
                   aria-label="Country code"
                   value={userCode}
                   onChange={(e) => setUserCode(e.target.value)}
-                  className="h-11 px-2.5 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] font-medium text-[#F2EFE9] tabular-nums focus:border-[#C4A468] focus:outline-none"
+                  className="h-11 px-2.5 rounded-xl bg-surface border border-outline text-[14px] font-medium text-sand-beige tabular-nums focus:border-sand-beige focus:outline-none"
                 >
                   {COUNTRY_CODES.map((c) => (
                     <option key={c} value={c}>
@@ -222,16 +222,16 @@ export default function OnboardingScreen({
                     }
                   }}
                   placeholder="98201 44510"
-                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] text-[#F2EFE9] tabular-nums placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-surface border border-outline text-[14px] text-sand-beige tabular-nums placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
                 />
               </div>
               {errors.userPhone ? (
-                <span className="text-[11px] font-medium text-crimson-alert">
+                <span className="text-[11px] font-medium text-error">
                   {errors.userPhone}
                 </span>
               ) : userPhoneValid ? (
-                <span className="text-[11px] font-medium text-[#34D399] flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="text-[11px] font-medium text-sand-beige flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-olive-green" aria-hidden="true" />
                   Valid mobile number
                 </span>
               ) : null}
@@ -240,12 +240,12 @@ export default function OnboardingScreen({
 
           {/* Emergency Contact Card */}
           <section className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5">
-            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#C4A468]">
+            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-sand-beige">
               Emergency Contact
             </span>
 
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-ink-muted">
+              <span className="text-[12px] font-medium text-on-surface-variant">
                 Contact name
               </span>
               <input
@@ -258,10 +258,10 @@ export default function OnboardingScreen({
                   }
                 }}
                 placeholder="e.g. Priya Sharma"
-                className="w-full h-11 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                className="w-full h-11 px-3 rounded-xl bg-surface border border-outline text-[14px] text-sand-beige placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
               />
               {errors.contactName && (
-                <span className="text-[11px] font-medium text-crimson-alert">
+                <span className="text-[11px] font-medium text-error">
                   {errors.contactName}
                 </span>
               )}
@@ -270,7 +270,7 @@ export default function OnboardingScreen({
             <div className="flex flex-col gap-1">
               <label
                 htmlFor="contact-phone"
-                className="text-[12px] font-medium text-ink-muted"
+                className="text-[12px] font-medium text-on-surface-variant"
               >
                 Contact phone number
               </label>
@@ -279,7 +279,7 @@ export default function OnboardingScreen({
                   aria-label="Emergency contact country code"
                   value={contactCode}
                   onChange={(e) => setContactCode(e.target.value)}
-                  className="h-11 px-2.5 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] font-medium text-[#F2EFE9] tabular-nums focus:border-[#C4A468] focus:outline-none"
+                  className="h-11 px-2.5 rounded-xl bg-surface border border-outline text-[14px] font-medium text-sand-beige tabular-nums focus:border-sand-beige focus:outline-none"
                 >
                   {COUNTRY_CODES.map((c) => (
                     <option key={c} value={c}>
@@ -299,11 +299,11 @@ export default function OnboardingScreen({
                     }
                   }}
                   placeholder="98765 43210"
-                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[14px] text-[#F2EFE9] tabular-nums placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-surface border border-outline text-[14px] text-sand-beige tabular-nums placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
                 />
               </div>
               {errors.contactPhone && (
-                <span className="text-[11px] font-medium text-crimson-alert">
+                <span className="text-[11px] font-medium text-error">
                   {errors.contactPhone}
                 </span>
               )}

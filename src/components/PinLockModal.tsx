@@ -76,17 +76,17 @@ export default function PinLockModal({
       aria-modal="true"
       aria-label={title}
     >
-      <div className="w-full max-w-[340px] rounded-2xl bg-[#14211C] border border-[#2D423A] text-[#F2EFE9] p-5 flex flex-col gap-4 shadow-2xl">
+      <div className="w-full max-w-[340px] rounded-2xl bg-surface-container border border-outline text-sand-beige p-5 flex flex-col gap-4 shadow-2xl">
         {/* Header */}
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-full bg-[#3D2E12] border border-[#C4A468]/45 flex items-center justify-center text-[#C4A468]">
+            <span className="w-9 h-9 rounded-full bg-secondary-container border border-terracotta-clay/50 flex items-center justify-center text-terracotta-clay">
               <Lock className="w-4 h-4" aria-hidden="true" />
             </span>
             <div>
-              <h2 className="text-[16px] font-bold leading-tight">{title}</h2>
+              <h2 className="font-headline text-[16px] font-bold leading-tight">{title}</h2>
               {subtitle && (
-                <p className="text-[12px] text-[#94A39B] mt-0.5">{subtitle}</p>
+                <p className="text-[12px] text-on-surface-variant mt-0.5">{subtitle}</p>
               )}
             </div>
           </div>
@@ -95,7 +95,7 @@ export default function PinLockModal({
             type="button"
             onClick={onClose}
             aria-label="Close PIN lock"
-            className="w-8 h-8 rounded-full bg-[#0A0F0D] border border-[#2D423A] hover:border-[#C4A468]/45 flex items-center justify-center text-[#94A39B] hover:text-[#F2EFE9] shrink-0"
+            className="w-8 h-8 rounded-full bg-surface border border-outline hover:border-sand-beige/45 flex items-center justify-center text-on-surface-variant hover:text-sand-beige shrink-0"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -103,7 +103,7 @@ export default function PinLockModal({
 
         {/* Live countdown reminder during active SOS */}
         {secondsLeft !== null && (
-          <div className="rounded-lg bg-[#DC2626]/20 border border-[#DC2626]/50 px-3 py-1.5 text-center text-[12px] font-semibold text-red-200 tabular-nums">
+          <div className="rounded-lg bg-error-container border border-error/50 px-3 py-1.5 text-center text-[12px] font-semibold text-on-error-container tabular-nums">
             SOS dispatching in {String(Math.max(0, secondsLeft)).padStart(2, '0')}s
           </div>
         )}
@@ -120,15 +120,15 @@ export default function PinLockModal({
                 key={idx}
                 className={`w-4 h-4 rounded-full border-2 transition-all ${
                   idx < pin.length
-                    ? 'bg-[#C4A468] border-[#C4A468] scale-110'
+                    ? 'bg-sand-beige border-sand-beige scale-110'
                     : error
-                    ? 'border-[#EF4444]'
-                    : 'border-[#2D423A]'
+                    ? 'border-error'
+                    : 'border-outline'
                 }`}
               />
             ))}
           </div>
-          <span className="h-4 text-[12px] font-medium text-red-400">
+          <span className="h-4 text-[12px] font-medium text-error">
             {error || 'Enter your 4-digit PIN'}
           </span>
         </div>
@@ -140,7 +140,7 @@ export default function PinLockModal({
               key={digit}
               type="button"
               onClick={() => handleDigit(digit)}
-              className="h-12 rounded-xl bg-[#0A0F0D] border border-[#2D423A] hover:border-[#C4A468]/50 hover:bg-[#182923] active:scale-95 text-[18px] font-bold text-[#F2EFE9] tabular-nums transition"
+              className="h-12 rounded-xl bg-surface border border-outline hover:border-sand-beige/50 hover:bg-surface-container-high active:scale-95 text-[18px] font-bold text-sand-beige tabular-nums transition"
             >
               {digit}
             </button>
@@ -151,7 +151,7 @@ export default function PinLockModal({
           <button
             type="button"
             onClick={() => handleDigit('0')}
-            className="h-12 rounded-xl bg-[#0A0F0D] border border-[#2D423A] hover:border-[#C4A468]/50 hover:bg-[#182923] active:scale-95 text-[18px] font-bold text-[#F2EFE9] tabular-nums transition"
+            className="h-12 rounded-xl bg-surface border border-outline hover:border-sand-beige/50 hover:bg-surface-container-high active:scale-95 text-[18px] font-bold text-sand-beige tabular-nums transition"
           >
             0
           </button>
@@ -160,7 +160,7 @@ export default function PinLockModal({
             type="button"
             onClick={handleBackspace}
             aria-label="Backspace"
-            className="h-12 rounded-xl bg-[#0A0F0D]/70 border border-[#2D423A] hover:bg-[#182923] active:scale-95 flex items-center justify-center text-[#94A39B] hover:text-[#F2EFE9] transition"
+            className="h-12 rounded-xl bg-surface/70 border border-outline hover:bg-surface-container-high active:scale-95 flex items-center justify-center text-on-surface-variant hover:text-sand-beige transition"
           >
             <Delete className="w-5 h-5" aria-hidden="true" />
           </button>
@@ -170,7 +170,7 @@ export default function PinLockModal({
           <button
             type="button"
             onClick={onUseDeviceLock}
-            className="w-full h-10 rounded-xl bg-[#3D2E12]/65 hover:bg-[#5C4314]/80 border border-[#C4A468]/45 text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 text-[#E5C787]"
+            className="w-full h-10 rounded-xl bg-primary-container hover:bg-surface-container-high border border-outline text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 text-sand-beige"
           >
             <Fingerprint className="w-4 h-4" aria-hidden="true" />
             <span>Use Phone Lock Screen instead</span>

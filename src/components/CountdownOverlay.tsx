@@ -38,15 +38,15 @@ export default function CountdownOverlay({
       aria-modal="true"
       aria-live="assertive"
     >
-      <main className="h-full w-full max-w-[420px] mx-auto px-5 py-6 flex flex-col justify-between text-[#F2EFE9] sm:border-x sm:border-[#DC2626]/45 sm:shadow-[0_0_50px_rgba(220,38,38,0.22)]">
+      <main className="h-full w-full max-w-[420px] mx-auto px-5 py-6 flex flex-col justify-between text-sand-beige sm:border-x sm:border-error/45">
         {/* Top Bar: Alert Pill + Mute Toggle */}
         <header className="flex items-center justify-between gap-2 shrink-0">
           <span
             role="status"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#991B1B]/45 border border-[#DC2626]/60 text-[11px] font-bold tracking-[0.06em] uppercase text-[#FEE2E2]"
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-error-container border border-error/65 text-[11px] font-bold tracking-[0.06em] uppercase text-on-error-container"
           >
             <span
-              className="w-2 h-2 rounded-full bg-[#EF4444] animate-pulse shadow-[0_0_8px_#EF4444]"
+              className="w-2 h-2 rounded-full bg-error animate-pulse"
               aria-hidden="true"
             />
             EMERGENCY ALERT TRIGGERED
@@ -56,7 +56,7 @@ export default function CountdownOverlay({
             type="button"
             onClick={onToggleSound}
             aria-label={soundEnabled ? 'Mute alarm' : 'Unmute alarm'}
-            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 border border-white/25 transition-colors shrink-0"
+            className="inline-flex items-center justify-center w-10 h-10 rounded-full bg-error-container/70 hover:bg-error-container border border-error/40 transition-colors shrink-0"
           >
             {soundEnabled ? (
               <Volume2 className="w-5 h-5 text-white" aria-hidden="true" />
@@ -68,7 +68,7 @@ export default function CountdownOverlay({
 
         {/* Center Circular Countdown */}
         <section className="flex flex-col items-center text-center gap-5 my-auto">
-          <div className="relative w-52 h-52 flex items-center justify-center">
+          <div className="relative w-52 h-52 flex items-center justify-center rounded-full border-4 border-error/30 bg-error-container/40">
             <svg
               className="w-full h-full -rotate-90"
               viewBox="0 0 200 200"
@@ -79,7 +79,7 @@ export default function CountdownOverlay({
                 cy="100"
                 r={radius}
                 fill="none"
-                stroke="rgba(220,38,38,0.22)"
+                stroke="rgba(239,68,68,0.22)"
                 strokeWidth="6"
               />
               <circle
@@ -87,7 +87,7 @@ export default function CountdownOverlay({
                 cy="100"
                 r={radius}
                 fill="none"
-                stroke="#DC2626"
+                stroke="#EF4444"
                 strokeWidth="6"
                 strokeLinecap="round"
                 strokeDasharray={circumference}
@@ -96,7 +96,7 @@ export default function CountdownOverlay({
               />
             </svg>
             <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-[76px] leading-none font-extrabold tracking-tight tabular-nums">
+              <span className="font-display text-[76px] leading-none font-extrabold tracking-tight text-white tabular-nums">
                 {paddedSeconds}
               </span>
             </div>
@@ -106,7 +106,7 @@ export default function CountdownOverlay({
             <p className="text-[16px] font-semibold leading-snug text-white">
               Sending your emergency alert unless cancelled.
             </p>
-            <p className="text-[12px] font-medium text-white/80">
+            <p className="text-[12px] font-medium text-on-error-container/90">
               {stealthMode
                 ? 'Stealth Countdown ON · Sound & Vibration suppressed'
                 : `Alarm ${soundEnabled ? 'ON' : 'MUTED'} · Vibration ${

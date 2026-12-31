@@ -29,8 +29,8 @@ export default function BottomNav({ activeTab, onChange }: BottomNavProps) {
             aria-current={isActive ? 'page' : undefined}
             className={`flex flex-col items-center justify-center gap-0.5 transition-colors ${
               isActive
-                ? 'text-[#C4A468]'
-                : 'text-[#94A39B] hover:text-[#F2EFE9]'
+                ? 'text-primary'
+                : 'text-on-surface-variant hover:text-on-surface'
             }`}
           >
             <Icon

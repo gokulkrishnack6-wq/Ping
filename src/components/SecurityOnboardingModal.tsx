@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { Fingerprint, Lock, ShieldCheck } from 'lucide-react';
+import { Fingerprint, Lock } from 'lucide-react';
 import {
   isPlatformAuthAvailable,
   registerDeviceLock,
@@ -112,28 +112,32 @@ export default function SecurityOnboardingModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] h-[100dvh] bg-[#0A0F0D]/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] h-[100dvh] bg-surface/80 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Set up Cancel Lock"
     >
-      <div className="w-full max-w-[380px] rounded-2xl bg-surface border border-border shadow-frame p-5 flex flex-col gap-4">
+      <div className="w-full max-w-[380px] rounded-2xl bg-surface-container border border-outline shadow-frame p-5 flex flex-col gap-4">
         {/* Header */}
         <header className="flex flex-col items-center text-center gap-2">
-          <div className="w-12 h-12 rounded-2xl bg-[#3D2E12] border border-[#C4A468]/45 flex items-center justify-center text-[#C4A468]">
-            <ShieldCheck className="w-6 h-6" aria-hidden="true" />
+          <div className="w-16 h-16 rounded-2xl bg-[#F8F7F4] border border-sand-beige/50 flex items-center justify-center p-2 shadow-card">
+            <img
+              src="/ping-logo.png"
+              alt="Ping logo"
+              className="w-full h-full object-contain"
+            />
           </div>
-          <h2 className="text-[20px] font-bold tracking-tight text-ink leading-tight">
+          <h2 className="font-headline text-[20px] font-bold tracking-tight text-sand-beige leading-tight">
             Protect your Cancel button
           </h2>
-          <p className="text-[13px] text-ink-muted leading-snug">
+          <p className="text-[13px] text-on-surface-variant leading-snug">
             Require verification before anyone can cancel an active SOS
             countdown or stop monitoring.
           </p>
         </header>
 
         {!checkedPlatform ? (
-          <div className="py-6 text-center text-[13px] text-ink-muted">
+          <div className="py-6 text-center text-[13px] text-on-surface-variant">
             Checking device security options...
           </div>
         ) : view === 'device' ? (
@@ -153,7 +157,7 @@ export default function SecurityOnboardingModal({
             </button>
 
             {error && (
-              <p className="text-[12px] font-medium text-[#FCA5A5] text-center">
+              <p className="text-[12px] font-medium text-on-error-container text-center">
                 {error}
               </p>
             )}
@@ -164,7 +168,7 @@ export default function SecurityOnboardingModal({
                 setError('');
                 setView('pin');
               }}
-              className="text-[13px] font-semibold text-[#C4A468] hover:underline py-1"
+              className="text-[13px] font-semibold text-sand-beige hover:underline py-1"
             >
               Use a 4-digit PIN instead
             </button>
@@ -172,7 +176,7 @@ export default function SecurityOnboardingModal({
         ) : (
           <form onSubmit={(e) => void handleSavePin(e)} className="flex flex-col gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-ink-muted inline-flex items-center gap-1.5">
+              <span className="text-[12px] font-medium text-on-surface-variant inline-flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                 Create 4-Digit Manual PIN
               </span>
@@ -186,12 +190,12 @@ export default function SecurityOnboardingModal({
                   setPin(e.target.value.replace(/[^\d]/g, '').slice(0, 4));
                 }}
                 placeholder="Enter 4 digits"
-                className="w-full h-11 px-3.5 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[15px] tracking-[0.25em] text-[#F2EFE9] tabular-nums placeholder:tracking-normal placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                className="w-full h-11 px-3.5 rounded-xl bg-surface border border-outline text-[15px] tracking-[0.25em] text-sand-beige tabular-nums placeholder:tracking-normal placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
               />
             </label>
 
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-ink-muted">
+              <span className="text-[12px] font-medium text-on-surface-variant">
                 Confirm 4-Digit PIN
               </span>
               <input
@@ -204,12 +208,12 @@ export default function SecurityOnboardingModal({
                   setConfirmPin(e.target.value.replace(/[^\d]/g, '').slice(0, 4));
                 }}
                 placeholder="Re-enter 4 digits"
-                className="w-full h-11 px-3.5 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[15px] tracking-[0.25em] text-[#F2EFE9] tabular-nums placeholder:tracking-normal placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                className="w-full h-11 px-3.5 rounded-xl bg-surface border border-outline text-[15px] tracking-[0.25em] text-sand-beige tabular-nums placeholder:tracking-normal placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
               />
             </label>
 
             {error && (
-              <p className="text-[12px] font-medium text-[#FCA5A5] text-center">
+              <p className="text-[12px] font-medium text-on-error-container text-center">
                 {error}
               </p>
             )}
@@ -229,7 +233,7 @@ export default function SecurityOnboardingModal({
                   setError('');
                   setView('device');
                 }}
-                className="text-[12.5px] font-semibold text-[#C4A468] hover:underline py-1 inline-flex items-center justify-center gap-1.5"
+                className="text-[12.5px] font-semibold text-sand-beige hover:underline py-1 inline-flex items-center justify-center gap-1.5"
               >
                 <Fingerprint className="w-4 h-4" aria-hidden="true" />
                 <span>
@@ -246,7 +250,7 @@ export default function SecurityOnboardingModal({
         <button
           type="button"
           onClick={handleSkip}
-          className="text-[12.5px] font-medium text-ink-muted hover:text-ink pt-1 border-t border-border"
+          className="text-[12.5px] font-medium text-on-surface-variant hover:text-sand-beige pt-1 border-t border-outline"
         >
           Skip for now
         </button>
