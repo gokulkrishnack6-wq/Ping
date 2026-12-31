@@ -57,7 +57,7 @@ class PingForegroundService : Service() {
     @Volatile private var shouldListen = false
 
     private var apiUrl = "https://ping-delta-nine-96.vercel.app/api/sos"
-    private var threshold = 0.55
+    private var threshold = 0.32
     private var userName = "Ping User"
 
     private val spikeTimestamps = ArrayDeque<Long>()
@@ -76,7 +76,7 @@ class PingForegroundService : Service() {
         intent?.getStringExtra(EXTRA_API_URL)?.takeIf { it.isNotBlank() }?.let { apiUrl = it }
         intent?.getStringExtra(EXTRA_USER_NAME)?.takeIf { it.isNotBlank() }?.let { userName = it }
         if (intent?.hasExtra(EXTRA_THRESHOLD) == true) {
-            threshold = intent.getDoubleExtra(EXTRA_THRESHOLD, 0.55).coerceIn(0.45, 0.90)
+            threshold = intent.getDoubleExtra(EXTRA_THRESHOLD, 0.32).coerceIn(0.18, 0.85)
         }
 
         setEnabledPref(true)
@@ -151,14 +151,14 @@ class PingForegroundService : Service() {
                     val zeroCrossingRate = zeroCrossings.toDouble() / read.toDouble()
                     val now = System.currentTimeMillis()
 
-                    // Strict clap filter: high peak + high zero-crossing rate (rejects low-freq rumble/speech)
+                    // Balanced clap filter: firm peak + moderate zero-crossing rate (rejects rumble while catching real claps)
                     val isSharpHighFreqClap =
-                        normalizedPeak >= threshold && zeroCrossingRate >= 0.08
+                        normalizedPeak >= threshold && zeroCrossingRate >= 0.045
 
-                    if (isSharpHighFreqClap && now - lastSpikeAt >= 180L) {
+                    if (isSharpHighFreqClap && now - lastSpikeAt >= 150L) {
                         lastSpikeAt = now
                         spikeTimestamps.addLast(now)
-                        while (spikeTimestamps.isNotEmpty() && now - spikeTimestamps.first() > 2500L) {
+                        while (spikeTimestamps.isNotEmpty() && now - spikeTimestamps.first() > 3500L) {
                             spikeTimestamps.removeFirst()
                         }
 

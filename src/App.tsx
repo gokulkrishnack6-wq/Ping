@@ -1215,6 +1215,18 @@ export default function App() {
                         />
                       </div>
 
+                      {isArmed && audio.lastFeedback && (
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-semibold ${
+                            audio.lastFeedback.includes('detected')
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          }`}
+                        >
+                          {audio.lastFeedback}
+                        </span>
+                      )}
+
                       <p className="text-[11px] text-[#6B7280] leading-snug">
                         {isNativeAndroidApp()
                           ? 'Android Foreground Service protects you even when locked.'

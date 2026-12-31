@@ -61,9 +61,10 @@ interface SpeechRecognitionLike {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
-const SOUND_DEBOUNCE_MS = 180;
-const SOUND_WINDOW_MS = 2500;
-const CLAP_DECAY_MAX_MS = 150;
+const SOUND_DEBOUNCE_MS = 150;
+const SOUND_WINDOW_MS = 3500;
+const CLAP_DECAY_MAX_MS = 300;
+const NOISE_FLOOR_FREEZE_MS = 300;
 const SPEECH_MATCH_DEBOUNCE_MS = 400;
 const RESUME_COOLDOWN_MS = 450;
 const WAVEFORM_BARS = 56;
@@ -134,6 +135,7 @@ export function useAudioDetector({
   const [lastHeardTranscript, setLastHeardTranscript] = useState('');
   const [peakLevel, setPeakLevel] = useState(0);
   const [noiseFloor, setNoiseFloor] = useState(0);
+  const [lastFeedback, setLastFeedback] = useState<string>('');
   const [micError, setMicError] = useState<string | null>(null);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -158,7 +160,9 @@ export function useAudioDetector({
   const triggerStatesRef = useRef<Map<string, TriggerRuntimeState>>(new Map());
   const resumeCooldownUntilRef = useRef(0);
   const noiseFloorRef = useRef(0.02);
+  const noiseFloorFreezeUntilRef = useRef(0);
   const prevLevelRef = useRef(0);
+  const lastFeedbackAtRef = useRef(0);
   const pendingSpikeRef = useRef<{
     triggerId: string;
     peak: number;
@@ -660,17 +664,27 @@ export function useAudioDetector({
 
       const timeDomain = new Float32Array(analyser.fftSize);
       const freqBins = new Uint8Array(analyser.frequencyBinCount);
+      // Accurate bin width from actual device AudioContext sampleRate (e.g. 44100 or 48000 Hz)
       const binHz = ctx.sampleRate / analyser.fftSize;
-      const lowEndBin = Math.max(1, Math.floor(500 / binHz));
-      const clapStartBin = Math.max(lowEndBin + 1, Math.floor(1000 / binHz));
+      const lowEndBin = Math.max(1, Math.floor(350 / binHz));
+      const clapStartBin = Math.max(lowEndBin + 1, Math.floor(700 / binHz));
       const clapEndBin = Math.min(
         freqBins.length - 1,
-        Math.ceil(4000 / binHz)
+        Math.ceil(5000 / binHz)
       );
       isListeningRef.current = true;
       setIsListening(true);
       setMicStatus('listening');
+      setLastFeedback('');
       onPermissionRef.current?.('listening');
+
+      const emitFeedback = (msg: string, force = false) => {
+        const t = performance.now();
+        if (force || t - lastFeedbackAtRef.current >= 450) {
+          lastFeedbackAtRef.current = t;
+          setLastFeedback(msg);
+        }
+      };
 
       let frameCounter = 0;
 
@@ -698,9 +712,9 @@ export function useAudioDetector({
         }
 
         const rms = Math.sqrt(sumSq / timeDomain.length);
-        const level = Math.min(1, Math.max(maxAbs, rms * 1.3));
+        const level = Math.min(1, Math.max(maxAbs, rms * 1.4));
 
-        // Compute low (<500 Hz) vs clap-band (1000–4000 Hz) FFT energy
+        // Compute low rumble (<350 Hz) vs clap-band (700–5000 Hz) FFT energy
         let lowSum = 0;
         for (let i = 0; i <= lowEndBin; i++) lowSum += freqBins[i];
         const lowEnergy = lowSum / (lowEndBin + 1);
@@ -713,13 +727,19 @@ export function useAudioDetector({
         }
         const clapEnergy = clapCount > 0 ? clapSum / clapCount : 0;
         const isHighFreqClap =
-          clapEnergy >= 95 && clapEnergy >= lowEnergy * 1.15;
+          clapEnergy >= 32 && clapEnergy >= lowEnergy * 0.75;
 
         const riseDelta = level - prevLevelRef.current;
         prevLevelRef.current = level;
 
-        // Gently track steady ambient noise floor
-        if (level < Math.max(0.45, thresholdRef.current) * 0.75) {
+        const now = performance.now();
+
+        // Freeze rolling noise floor during and right after any detected spike
+        if (
+          !pendingSpikeRef.current &&
+          now >= noiseFloorFreezeUntilRef.current &&
+          level < thresholdRef.current * 0.75
+        ) {
           noiseFloorRef.current = noiseFloorRef.current * 0.96 + rms * 0.04;
         }
 
@@ -729,19 +749,26 @@ export function useAudioDetector({
           setNoiseFloor(noiseFloorRef.current);
         }
 
-        const now = performance.now();
-
         if (
           !pausedForAlertRef.current &&
           now >= resumeCooldownUntilRef.current
         ) {
-          // Confirm pending spike decays quickly (< 150ms) to reject music, shouting, fans
+          // Confirm pending spike decays within ~300ms (forgiving of room echo/reverb)
           const pending = pendingSpikeRef.current;
           if (pending) {
             const elapsed = now - pending.startedAt;
-            if (level <= pending.peak * 0.6) {
+            if (level <= pending.peak * 0.72) {
               pendingSpikeRef.current = null;
+              noiseFloorFreezeUntilRef.current = now + NOISE_FLOOR_FREEZE_MS;
               const state = getRuntimeState(pending.triggerId);
+              const nextNum = Math.min(
+                pending.trigger.requiredSpikes,
+                state.timestamps.filter((t) => now - t <= SOUND_WINDOW_MS).length + 1
+              );
+              emitFeedback(
+                `${pending.trigger.unitLabel} ${nextNum}/${pending.trigger.requiredSpikes} detected`,
+                true
+              );
               const fired = registerMatchForTrigger(
                 pending.trigger,
                 state,
@@ -755,8 +782,9 @@ export function useAudioDetector({
                 return;
               }
             } else if (elapsed > CLAP_DECAY_MAX_MS) {
-              // Continuous sound — reject as non-clap
+              // Continuous sound (shouting / music / fan) — reject
               pendingSpikeRef.current = null;
+              emitFeedback('Filtered: sustained sound');
             }
           }
 
@@ -768,7 +796,7 @@ export function useAudioDetector({
           for (const trig of soundList) {
             const state = getRuntimeState(trig.id);
             const isPrimary = trig.id === primaryId;
-            const windowMs = Math.min(SOUND_WINDOW_MS, trig.windowMs || SOUND_WINDOW_MS);
+            const windowMs = Math.max(SOUND_WINDOW_MS, trig.windowMs || SOUND_WINDOW_MS);
 
             if (
               state.timestamps.length > 0 &&
@@ -782,26 +810,32 @@ export function useAudioDetector({
               }
             }
 
-            // Strict clap-only threshold: loud spike well above ambient noise floor
+            // Balanced threshold: respects Sensitivity slider directly (0.15 Sensitive → 0.35 Balanced → 0.75 Strict)
             const baseThreshold =
               typeof trig.thresholdOverride === 'number'
                 ? trig.thresholdOverride
                 : thresholdRef.current;
-            const strictThreshold = Math.min(
+            const effectiveThreshold = Math.min(
               0.92,
-              Math.max(baseThreshold, 0.45, noiseFloorRef.current * 3.0)
+              Math.max(baseThreshold, noiseFloorRef.current * 2.2)
             );
-            const debounceMs = Math.max(SOUND_DEBOUNCE_MS, trig.debounceMs || SOUND_DEBOUNCE_MS);
-            const isAbruptRise = riseDelta >= 0.14 || level >= strictThreshold * 1.15;
+            const debounceMs = Math.max(SOUND_DEBOUNCE_MS, Math.min(200, trig.debounceMs || SOUND_DEBOUNCE_MS));
+            const isAbruptRise = riseDelta >= 0.08 || level >= effectiveThreshold * 1.1;
 
             if (
               !pendingSpikeRef.current &&
-              level >= strictThreshold &&
-              isHighFreqClap &&
-              isAbruptRise &&
+              level >= effectiveThreshold &&
               now - state.lastSpikeTime >= debounceMs
             ) {
-              // Begin short-decay verification (<150ms)
+              if (!isHighFreqClap) {
+                emitFeedback('Filtered: low-frequency sound');
+                continue;
+              }
+              if (!isAbruptRise) {
+                continue;
+              }
+              // Begin forgiving short-decay verification (<300ms)
+              noiseFloorFreezeUntilRef.current = now + NOISE_FLOOR_FREEZE_MS;
               pendingSpikeRef.current = {
                 triggerId: trig.id,
                 peak: level,
@@ -883,6 +917,7 @@ export function useAudioDetector({
     lastHeardTranscript,
     peakLevel,
     noiseFloor,
+    lastFeedback,
     micError,
     waveformRef,
     start,
