@@ -32,9 +32,9 @@ interface SosRequestBody {
 
 interface ChannelOutcome {
   ok: boolean;
-  status: number;
+  status: number | string;
   attempts: number;
-  error?: string;
+  error?: string | null;
 }
 
 interface ContactOutcome {
@@ -69,6 +69,7 @@ async function withOneRetry(
   // Do not retry permanent config / validation errors
   if (
     first.error?.startsWith('Missing server env var') ||
+    first.status === 'unconfigured' ||
     first.status === 400 ||
     first.status === 401 ||
     first.status === 403
@@ -80,22 +81,17 @@ async function withOneRetry(
   return { ...second, attempts: 2 };
 }
 
-async function sendMetaWhatsAppOnce(
+async function sendWhatsAppGatewayOnce(
   normalizedPhone: string,
-  userName: string,
-  mapsUrl: string | null
+  alertText: string
 ): Promise<Omit<ChannelOutcome, 'attempts'>> {
-  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID?.trim();
-  const accessToken = process.env.WHATSAPP_ACCESS_TOKEN?.trim();
+  const gatewayUrl = process.env.WHATSAPP_GATEWAY_URL?.trim();
 
-  if (!phoneNumberId || !accessToken) {
-    const missing: string[] = [];
-    if (!phoneNumberId) missing.push('WHATSAPP_PHONE_NUMBER_ID');
-    if (!accessToken) missing.push('WHATSAPP_ACCESS_TOKEN');
+  if (!gatewayUrl) {
     return {
       ok: false,
-      status: 0,
-      error: `Missing server env var(s): ${missing.join(', ')}`,
+      status: 'unconfigured',
+      error: 'WHATSAPP_GATEWAY_URL not configured in Vercel',
     };
   }
 
@@ -107,23 +103,7 @@ async function sendMetaWhatsAppOnce(
     };
   }
 
-  const endpoint = `https://graph.facebook.com/v25.0/${encodeURIComponent(
-    phoneNumberId
-  )}/messages`;
-
-  void userName;
-  void mapsUrl;
-
-  const payload = {
-    messaging_product: 'whatsapp',
-    to: normalizedPhone,
-    type: 'template',
-    template: {
-      name: 'hello_world',
-      language: { code: 'en_US' },
-    },
-  };
-
+  const endpoint = `${gatewayUrl.replace(/\/$/, '')}/send`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -131,38 +111,42 @@ async function sendMetaWhatsAppOnce(
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        phone: normalizedPhone,
+        message: alertText,
+      }),
       signal: controller.signal,
     });
 
-    const data = (await response.json().catch(() => ({}))) as {
-      error?: { message?: string };
-    };
-
-    if (!response.ok) {
-      return {
-        ok: false,
-        status: response.status,
-        error:
-          data.error?.message ||
-          `WhatsApp API error (HTTP ${response.status})`,
-      };
+    const responseText = await response.text();
+    let data: { ok?: boolean; error?: string } = {};
+    try {
+      data = JSON.parse(responseText) as { ok?: boolean; error?: string };
+    } catch {
+      // Non-JSON response body
     }
 
-    return { ok: true, status: response.status };
+    if (response.status === 200 && data.ok === true) {
+      return { ok: true, status: 200, error: null };
+    }
+
+    return {
+      ok: false,
+      status: response.status,
+      error: data.error || responseText || `Gateway error (HTTP ${response.status})`,
+    };
   } catch (err) {
     const isTimeout = err instanceof Error && err.name === 'AbortError';
     return {
       ok: false,
       status: isTimeout ? 504 : 0,
       error: isTimeout
-        ? 'WhatsApp request timed out (10s)'
+        ? 'WhatsApp gateway request timed out (10s)'
         : err instanceof Error
         ? err.message
-        : 'Network error calling WhatsApp Cloud API',
+        : 'Network error calling WHATSAPP_GATEWAY_URL',
     };
   } finally {
     clearTimeout(timer);
@@ -454,7 +438,7 @@ export default async function handler(req: VercelReqLike, res: VercelResLike) {
 
     const [waRes, smsRes] = await Promise.all([
       shouldWa
-        ? withOneRetry(() => sendMetaWhatsAppOnce(normalizedPhone, userName, mapsUrl))
+        ? withOneRetry(() => sendWhatsAppGatewayOnce(normalizedPhone, alertText))
         : Promise.resolve(undefined),
       shouldSms
         ? withOneRetry(() => sendSmsOnce(normalizedPhone, alertText))
