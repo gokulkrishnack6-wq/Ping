@@ -6,24 +6,30 @@ interface WelcomeScreenProps {
 
 export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
   return (
-    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
-      <main className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-outline px-5 py-6 flex flex-col justify-between">
-        {/* Top Brand Mark */}
-        <header className="flex items-center gap-2.5 shrink-0">
-          <img
-            src="/ping-icon.png"
-            alt=""
-            className="w-8 h-8 object-contain shrink-0"
-            aria-hidden="true"
-          />
-          <span className="font-display text-[19px] font-extrabold tracking-tight text-sand-beige">
-            PING
-          </span>
-        </header>
+    <div className="min-h-[100dvh] lg:h-screen lg:overflow-hidden w-full ping-backdrop flex items-center justify-center sm:p-6">
+      <main className="w-full min-h-[100dvh] sm:min-h-0 sm:max-w-[460px] lg:max-w-[820px] sm:rounded-[36px] bg-[#F8F7F6] sm:shadow-frame px-6 py-7 sm:p-9 grid grid-cols-1 lg:grid-cols-[1.05fr_0.95fr] lg:items-center gap-7 lg:gap-10">
+        {/* Left: Brand & Hero */}
+        <section className="flex flex-col gap-5">
+          <header className="flex items-center gap-2.5">
+            <div className="w-10 h-10 rounded-2xl bg-white shadow-sm border border-black/[0.04] flex items-center justify-center p-1.5">
+              <img
+                src="/ping-icon.png"
+                alt=""
+                className="w-full h-full object-contain"
+                aria-hidden="true"
+              />
+            </div>
+            <div>
+              <div className="text-[19px] font-extrabold tracking-tight leading-none text-[#111827]">
+                PING
+              </div>
+              <div className="text-[11px] font-medium text-[#6B7280] mt-0.5">
+                Emergency SOS
+              </div>
+            </div>
+          </header>
 
-        {/* Center Hero */}
-        <section className="flex flex-col gap-5 my-auto py-4" aria-label="Introduction">
-          <div className="w-24 h-24 rounded-2xl bg-[#F8F7F4] border border-sand-beige/50 flex items-center justify-center p-2.5 shadow-card">
+          <div className="w-24 h-24 rounded-3xl bg-white soft-card flex items-center justify-center p-3">
             <img
               src="/ping-logo.png"
               alt="Ping logo"
@@ -32,59 +38,73 @@ export default function WelcomeScreen({ onGetStarted }: WelcomeScreenProps) {
           </div>
 
           <div className="flex flex-col gap-2">
-            <h1 className="font-headline text-[30px] leading-[1.12] font-extrabold tracking-tight text-sand-beige">
-              Your safety, one sound away.
+            <h1 className="text-[30px] sm:text-[34px] leading-[1.1] font-extrabold tracking-tight text-[#111827]">
+              Your safety, one sound <span className="ping-text-gradient">away.</span>
             </h1>
-            <p className="text-[14.5px] leading-relaxed text-on-surface-variant">
-              Hands-free 3-clap detection that triggers a cancel countdown and
-              prepares your live GPS alert for a trusted contact.
+            <p className="text-[14px] leading-relaxed text-[#6B7280]">
+              Hands-free sound detection that triggers a silent cancel countdown
+              and dispatches your live GPS location via WhatsApp and SMS.
             </p>
-          </div>
-
-          {/* 3 Compact Single-Line Benefit Rows */}
-          <div className="flex flex-col gap-2.5 pt-1">
-            <div className="safety-card rounded-xl px-3.5 py-3 flex items-center gap-3">
-              <span className="w-8 h-8 rounded-lg bg-primary-container border border-outline text-sand-beige flex items-center justify-center shrink-0">
-                <Mic className="w-4 h-4" aria-hidden="true" />
-              </span>
-              <span className="text-[14px] font-medium text-sand-beige">
-                Hands-free detection
-              </span>
-            </div>
-
-            <div className="safety-card rounded-xl px-3.5 py-3 flex items-center gap-3">
-              <span className="w-8 h-8 rounded-lg bg-status-active-container border border-olive-green/60 text-sand-beige flex items-center justify-center shrink-0">
-                <Timer className="w-4 h-4" aria-hidden="true" />
-              </span>
-              <span className="text-[14px] font-medium text-sand-beige">
-                5s cancel countdown
-              </span>
-            </div>
-
-            <div className="safety-card rounded-xl px-3.5 py-3 flex items-center gap-3">
-              <span className="w-8 h-8 rounded-lg bg-secondary-container border border-terracotta-clay/50 text-terracotta-clay flex items-center justify-center shrink-0">
-                <MapPin className="w-4 h-4" aria-hidden="true" />
-              </span>
-              <span className="text-[14px] font-medium text-sand-beige">
-                WhatsApp &amp; SMS GPS alert
-              </span>
-            </div>
           </div>
         </section>
 
-        {/* Bottom CTA */}
-        <footer className="flex flex-col gap-2 shrink-0 pt-2">
-          <button
-            type="button"
-            onClick={onGetStarted}
-            className="w-full h-13 min-h-[52px] rounded-xl ping-btn-gold active:scale-[0.99] transition-all text-[15px] font-semibold"
-          >
-            Get Started
-          </button>
-          <p className="text-[12px] text-ink-muted text-center">
-            Takes less than 30 seconds to set up
-          </p>
-        </footer>
+        {/* Right: Highlights & Primary CTA */}
+        <section className="flex flex-col gap-3">
+          <div className="soft-card rounded-2xl px-4 py-3.5 flex items-center gap-3.5">
+            <span className="w-10 h-10 rounded-2xl bg-[#FF3B30]/10 text-[#FF4B2B] flex items-center justify-center shrink-0">
+              <Mic className="w-5 h-5" aria-hidden="true" />
+            </span>
+            <div>
+              <div className="text-[14px] font-bold text-[#111827]">
+                Hands-free detection
+              </div>
+              <div className="text-[12px] text-[#6B7280]">
+                Claps, coughs, snaps, or custom sound cues
+              </div>
+            </div>
+          </div>
+
+          <div className="soft-card rounded-2xl px-4 py-3.5 flex items-center gap-3.5">
+            <span className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+              <Timer className="w-5 h-5" aria-hidden="true" />
+            </span>
+            <div>
+              <div className="text-[14px] font-bold text-[#111827]">
+                Stealth cancel countdown
+              </div>
+              <div className="text-[12px] text-[#6B7280]">
+                Protected by your device lock or 4-digit PIN
+              </div>
+            </div>
+          </div>
+
+          <div className="soft-card rounded-2xl px-4 py-3.5 flex items-center gap-3.5">
+            <span className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+              <MapPin className="w-5 h-5" aria-hidden="true" />
+            </span>
+            <div>
+              <div className="text-[14px] font-bold text-[#111827]">
+                WhatsApp &amp; SMS GPS alert
+              </div>
+              <div className="text-[12px] text-[#6B7280]">
+                Alerts all enabled contacts automatically
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-3 flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={onGetStarted}
+              className="w-full min-h-[52px] rounded-full ping-gradient text-white shadow-sos active:scale-[0.98] transition-transform text-[15px] font-bold"
+            >
+              Get Started
+            </button>
+            <p className="text-[11.5px] text-[#6B7280] text-center">
+              Takes less than 30 seconds · Stored locally on your device
+            </p>
+          </div>
+        </section>
       </main>
     </div>
   );

@@ -246,55 +246,55 @@ export default function OnboardingScreen({
   }
 
   return (
-    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
-      <main className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-outline px-5 py-4 flex flex-col gap-3">
+    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center sm:p-6">
+      <main className="h-full sm:h-[90vh] sm:max-h-[780px] w-full max-w-[460px] lg:max-w-[780px] sm:rounded-[32px] bg-[#F8F7F6] sm:shadow-frame px-5 py-5 flex flex-col gap-4 overflow-hidden">
         {/* Header */}
-        <header className="shrink-0 flex flex-col gap-2.5">
+        <header className="shrink-0 flex flex-col gap-2">
           <div className="flex items-center justify-between">
             {onBack ? (
               <button
                 type="button"
                 onClick={onBack}
                 aria-label={mode === 'edit' ? 'Back to Settings' : 'Back to Welcome'}
-                className="w-10 h-10 rounded-xl bg-surface-container border border-outline flex items-center justify-center text-sand-beige hover:bg-surface-container-high transition-colors"
+                className="w-10 h-10 rounded-full bg-white shadow-sm border border-black/[0.05] flex items-center justify-center text-[#111827] hover:bg-gray-50 transition-colors"
               >
                 <ArrowLeft className="w-5 h-5" aria-hidden="true" />
               </button>
             ) : (
               <span className="w-10 h-10" aria-hidden="true" />
             )}
-            <span className="text-[11px] font-bold tracking-[0.12em] uppercase text-on-surface-variant">
+            <span className="text-[11px] font-bold tracking-[0.12em] uppercase text-[#FF4B2B]">
               {mode === 'edit' ? 'EDIT PROFILE' : 'QUICK SETUP'}
             </span>
           </div>
 
           <div>
-            <h1 className="font-headline text-[22px] leading-tight font-bold tracking-tight text-sand-beige">
+            <h1 className="text-[24px] leading-tight font-extrabold tracking-tight text-[#111827]">
               {mode === 'edit'
                 ? 'Edit your safety profile'
                 : 'Set up your safety profile'}
             </h1>
-            <p className="text-[13px] text-on-surface-variant mt-0.5">
-              Used when PING prepares your emergency alert.
+            <p className="text-[13px] text-[#6B7280] mt-0.5">
+              Used when Ping dispatches your WhatsApp and SMS alert.
             </p>
           </div>
         </header>
 
-        {/* Scrollable Form supporting multiple emergency contacts */}
+        {/* Scrollable Form */}
         <form
           id="ping-profile-form"
           onSubmit={handleSubmit}
           noValidate
-          className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pr-0.5 py-1"
+          className="flex-1 min-h-0 overflow-y-auto card-scroll grid grid-cols-1 lg:grid-cols-2 gap-4 pr-0.5 py-1 content-start"
         >
           {/* Personal Details Card */}
-          <section className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5 shrink-0">
-            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-sand-beige">
+          <section className="soft-card rounded-3xl p-4 flex flex-col gap-3 shrink-0 h-fit">
+            <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#6B7280]">
               Personal Details
             </span>
 
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-on-surface-variant">
+              <span className="text-[12px] font-semibold text-[#374151]">
                 Full name
               </span>
               <input
@@ -308,10 +308,10 @@ export default function OnboardingScreen({
                   }
                 }}
                 placeholder="e.g. Aarav Mehta"
-                className="w-full h-11 px-3 rounded-xl bg-surface border border-outline text-[14px] text-sand-beige placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                className="w-full h-11 px-3.5 rounded-2xl bg-[#F8F7F6] border border-gray-200 text-[14px] text-[#111827] placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
               />
               {errors.userName && (
-                <span className="text-[11px] font-medium text-error">
+                <span className="text-[11px] font-medium text-[#FF3B30]">
                   {errors.userName}
                 </span>
               )}
@@ -320,7 +320,7 @@ export default function OnboardingScreen({
             <div className="flex flex-col gap-1">
               <label
                 htmlFor="user-phone"
-                className="text-[12px] font-medium text-on-surface-variant"
+                className="text-[12px] font-semibold text-[#374151]"
               >
                 Phone number
               </label>
@@ -329,7 +329,7 @@ export default function OnboardingScreen({
                   aria-label="Country code"
                   value={userCode}
                   onChange={(e) => setUserCode(e.target.value)}
-                  className="h-11 px-2.5 rounded-xl bg-surface border border-outline text-[14px] font-medium text-sand-beige tabular-nums focus:border-sand-beige focus:outline-none"
+                  className="h-11 px-2.5 rounded-2xl bg-[#F8F7F6] border border-gray-200 text-[14px] font-medium text-[#111827] tabular-nums focus:border-[#FF4B2B] focus:outline-none"
                 >
                   {COUNTRY_CODES.map((c) => (
                     <option key={c} value={c}>
@@ -350,33 +350,37 @@ export default function OnboardingScreen({
                     }
                   }}
                   placeholder="98201 44510"
-                  className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-surface border border-outline text-[14px] text-sand-beige tabular-nums placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                  className="flex-1 min-w-0 h-11 px-3.5 rounded-2xl bg-[#F8F7F6] border border-gray-200 text-[14px] text-[#111827] tabular-nums placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                 />
               </div>
               {errors.userPhone ? (
-                <span className="text-[11px] font-medium text-error">
+                <span className="text-[11px] font-medium text-[#FF3B30]">
                   {errors.userPhone}
                 </span>
               ) : userPhoneValid ? (
-                <span className="text-[11px] font-medium text-sand-beige flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-olive-green" aria-hidden="true" />
+                <span className="text-[11px] font-medium text-emerald-600 flex items-center gap-1">
+                  <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                   Valid mobile number
                 </span>
               ) : null}
             </div>
+            <p className="text-[11px] text-[#6B7280] leading-snug">
+              Your name and number are included in every SOS alert so contacts
+              know it is really you.
+            </p>
           </section>
 
           {/* Emergency Contacts List */}
-          <div className="flex flex-col gap-2.5 shrink-0">
+          <div className="flex flex-col gap-3 shrink-0">
             {draftContacts.map((contact, idx) => {
               const rowErr = errors.contacts[contact.id];
               return (
                 <section
                   key={contact.id}
-                  className="safety-card rounded-2xl p-3.5 flex flex-col gap-2.5"
+                  className="soft-card rounded-3xl p-4 flex flex-col gap-3"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-sand-beige">
+                    <span className="text-[11px] font-bold tracking-[0.08em] uppercase text-[#6B7280]">
                       Emergency Contact {draftContacts.length > 1 ? `#${idx + 1}` : ''}
                     </span>
                     {draftContacts.length > 1 && (
@@ -384,7 +388,7 @@ export default function OnboardingScreen({
                         type="button"
                         onClick={() => handleRemoveContact(contact.id)}
                         aria-label={`Remove contact ${idx + 1}`}
-                        className="w-7 h-7 rounded-lg text-on-surface-variant hover:text-on-error-container hover:bg-error-container flex items-center justify-center transition-colors"
+                        className="w-7 h-7 rounded-lg text-gray-400 hover:text-[#FF3B30] hover:bg-rose-50 flex items-center justify-center transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
@@ -393,7 +397,7 @@ export default function OnboardingScreen({
 
                   <div className="grid grid-cols-1 gap-2.5">
                     <label className="flex flex-col gap-1">
-                      <span className="text-[12px] font-medium text-on-surface-variant">
+                      <span className="text-[12px] font-semibold text-[#374151]">
                         Contact name
                       </span>
                       <input
@@ -403,17 +407,17 @@ export default function OnboardingScreen({
                           updateDraft(contact.id, { name: e.target.value })
                         }
                         placeholder="e.g. Priya Sharma"
-                        className="w-full h-11 px-3 rounded-xl bg-surface border border-outline text-[14px] text-sand-beige placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                        className="w-full h-11 px-3.5 rounded-2xl bg-[#F8F7F6] border border-gray-200 text-[14px] text-[#111827] placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                       />
                       {rowErr?.name && (
-                        <span className="text-[11px] font-medium text-error">
+                        <span className="text-[11px] font-medium text-[#FF3B30]">
                           {rowErr.name}
                         </span>
                       )}
                     </label>
 
                     <label className="flex flex-col gap-1">
-                      <span className="text-[12px] font-medium text-on-surface-variant">
+                      <span className="text-[12px] font-semibold text-[#374151]">
                         Relation (optional)
                       </span>
                       <input
@@ -422,8 +426,8 @@ export default function OnboardingScreen({
                         onChange={(e) =>
                           updateDraft(contact.id, { relation: e.target.value })
                         }
-                        placeholder="e.g. Father, Mother, Uncle, Friend"
-                        className="w-full h-10 px-3 rounded-xl bg-surface border border-outline text-[13.5px] text-sand-beige placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                        placeholder="e.g. Mother, Father, Friend"
+                        className="w-full h-10 px-3.5 rounded-2xl bg-[#F8F7F6] border border-gray-200 text-[13.5px] text-[#111827] placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                       />
                     </label>
                   </div>
@@ -431,7 +435,7 @@ export default function OnboardingScreen({
                   <div className="flex flex-col gap-1">
                     <label
                       htmlFor={`contact-phone-${contact.id}`}
-                      className="text-[12px] font-medium text-on-surface-variant"
+                      className="text-[12px] font-semibold text-[#374151]"
                     >
                       Contact phone number
                     </label>
@@ -442,7 +446,7 @@ export default function OnboardingScreen({
                         onChange={(e) =>
                           updateDraft(contact.id, { code: e.target.value })
                         }
-                        className="h-11 px-2.5 rounded-xl bg-surface border border-outline text-[14px] font-medium text-sand-beige tabular-nums focus:border-sand-beige focus:outline-none"
+                        className="h-11 px-2.5 rounded-2xl bg-[#F8F7F6] border border-gray-200 text-[14px] font-medium text-[#111827] tabular-nums focus:border-[#FF4B2B] focus:outline-none"
                       >
                         {COUNTRY_CODES.map((c) => (
                           <option key={c} value={c}>
@@ -459,11 +463,11 @@ export default function OnboardingScreen({
                           updateDraft(contact.id, { number: e.target.value })
                         }
                         placeholder="98765 43210"
-                        className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-surface border border-outline text-[14px] text-sand-beige tabular-nums placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                        className="flex-1 min-w-0 h-11 px-3.5 rounded-2xl bg-[#F8F7F6] border border-gray-200 text-[14px] text-[#111827] tabular-nums placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                       />
                     </div>
                     {rowErr?.phone && (
-                      <span className="text-[11px] font-medium text-error">
+                      <span className="text-[11px] font-medium text-[#FF3B30]">
                         {rowErr.phone}
                       </span>
                     )}
@@ -473,7 +477,7 @@ export default function OnboardingScreen({
             })}
 
             {errors.contactsGeneral && (
-              <p className="text-[12px] font-medium text-error px-1">
+              <p className="text-[12px] font-medium text-[#FF3B30] px-1">
                 {errors.contactsGeneral}
               </p>
             )}
@@ -481,7 +485,7 @@ export default function OnboardingScreen({
             <button
               type="button"
               onClick={handleAddContact}
-              className="w-full h-11 rounded-xl bg-primary-container/60 hover:bg-primary-container border border-dashed border-sand-beige/45 text-sand-beige text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              className="w-full h-11 rounded-2xl bg-white hover:bg-orange-50/60 border border-dashed border-[#FF6B35]/50 text-[#FF4B2B] text-[13.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
               <span>Add Another Contact</span>
@@ -490,11 +494,11 @@ export default function OnboardingScreen({
         </form>
 
         {/* Bottom CTA */}
-        <footer className="shrink-0 pt-1 pb-1">
+        <footer className="shrink-0 pt-1">
           <button
             type="submit"
             form="ping-profile-form"
-            className="w-full min-h-[52px] rounded-xl ping-btn-gold active:scale-[0.99] transition-all text-[15px] font-semibold"
+            className="w-full min-h-[52px] rounded-full ping-gradient text-white shadow-sos active:scale-[0.99] transition-transform text-[15px] font-bold"
           >
             {mode === 'edit' ? 'Save Changes' : 'Save & Continue'}
           </button>

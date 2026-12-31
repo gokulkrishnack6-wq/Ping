@@ -112,32 +112,31 @@ export default function SecurityOnboardingModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] h-[100dvh] bg-surface/80 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[60] h-[100dvh] bg-[#111827]/50 backdrop-blur-sm flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Set up Cancel Lock"
     >
-      <div className="w-full max-w-[380px] rounded-2xl bg-surface-container border border-outline shadow-frame p-5 flex flex-col gap-4">
-        {/* Header */}
-        <header className="flex flex-col items-center text-center gap-2">
-          <div className="w-16 h-16 rounded-2xl bg-[#F8F7F4] border border-sand-beige/50 flex items-center justify-center p-2 shadow-card">
+      <div className="w-full max-w-[390px] rounded-3xl bg-white border border-black/[0.06] shadow-2xl p-6 flex flex-col gap-4 tab-fade">
+        <header className="flex flex-col items-center text-center gap-2.5">
+          <div className="w-16 h-16 rounded-2xl bg-[#F8F7F6] border border-black/[0.05] flex items-center justify-center p-2 shadow-sm">
             <img
               src="/ping-logo.png"
               alt="Ping logo"
               className="w-full h-full object-contain"
             />
           </div>
-          <h2 className="font-headline text-[20px] font-bold tracking-tight text-sand-beige leading-tight">
+          <h2 className="text-[20px] font-extrabold tracking-tight text-[#111827] leading-tight">
             Protect your Cancel button
           </h2>
-          <p className="text-[13px] text-on-surface-variant leading-snug">
+          <p className="text-[13px] text-[#6B7280] leading-snug">
             Require verification before anyone can cancel an active SOS
-            countdown or stop monitoring.
+            countdown or pause monitoring.
           </p>
         </header>
 
         {!checkedPlatform ? (
-          <div className="py-6 text-center text-[13px] text-on-surface-variant">
+          <div className="py-6 text-center text-[13px] text-[#6B7280]">
             Checking device security options...
           </div>
         ) : view === 'device' ? (
@@ -146,18 +145,21 @@ export default function SecurityOnboardingModal({
               type="button"
               disabled={busy}
               onClick={() => void handleEnableDeviceLock()}
-              className="w-full min-h-[54px] px-4 rounded-xl ping-btn-gold disabled:opacity-60 text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              className="w-full min-h-[52px] px-4 rounded-full ping-gradient disabled:opacity-60 text-white shadow-sos text-[14px] font-bold inline-flex items-center justify-center gap-2 transition"
             >
               <Fingerprint className="w-5 h-5 shrink-0" aria-hidden="true" />
               <span className="leading-tight">
                 {busy
                   ? 'Waiting for device...'
-                  : 'Enable Phone Lock Screen (Fingerprint / Face / Pattern / PIN)'}
+                  : 'Enable Phone Lock Screen'}
               </span>
             </button>
+            <p className="text-[11px] text-[#6B7280] text-center">
+              Uses Fingerprint, Face ID, Pattern, or your device PIN.
+            </p>
 
             {error && (
-              <p className="text-[12px] font-medium text-on-error-container text-center">
+              <p className="text-[12px] font-medium text-[#FF3B30] text-center">
                 {error}
               </p>
             )}
@@ -168,7 +170,7 @@ export default function SecurityOnboardingModal({
                 setError('');
                 setView('pin');
               }}
-              className="text-[13px] font-semibold text-sand-beige hover:underline py-1"
+              className="text-[13px] font-semibold text-[#FF4B2B] hover:opacity-80 py-1"
             >
               Use a 4-digit PIN instead
             </button>
@@ -176,9 +178,9 @@ export default function SecurityOnboardingModal({
         ) : (
           <form onSubmit={(e) => void handleSavePin(e)} className="flex flex-col gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-on-surface-variant inline-flex items-center gap-1.5">
+              <span className="text-[12px] font-semibold text-[#6B7280] inline-flex items-center gap-1.5">
                 <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                Create 4-Digit Manual PIN
+                Create 4-Digit PIN
               </span>
               <input
                 type="password"
@@ -190,12 +192,12 @@ export default function SecurityOnboardingModal({
                   setPin(e.target.value.replace(/[^\d]/g, '').slice(0, 4));
                 }}
                 placeholder="Enter 4 digits"
-                className="w-full h-11 px-3.5 rounded-xl bg-surface border border-outline text-[15px] tracking-[0.25em] text-sand-beige tabular-nums placeholder:tracking-normal placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                className="w-full h-11 px-3.5 rounded-2xl bg-[#F8F7F6] border border-gray-200 text-[15px] tracking-[0.25em] text-[#111827] tabular-nums placeholder:tracking-normal placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
               />
             </label>
 
             <label className="flex flex-col gap-1">
-              <span className="text-[12px] font-medium text-on-surface-variant">
+              <span className="text-[12px] font-semibold text-[#6B7280]">
                 Confirm 4-Digit PIN
               </span>
               <input
@@ -208,12 +210,16 @@ export default function SecurityOnboardingModal({
                   setConfirmPin(e.target.value.replace(/[^\d]/g, '').slice(0, 4));
                 }}
                 placeholder="Re-enter 4 digits"
-                className="w-full h-11 px-3.5 rounded-xl bg-surface border border-outline text-[15px] tracking-[0.25em] text-sand-beige tabular-nums placeholder:tracking-normal placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                className="w-full h-11 px-3.5 rounded-2xl bg-[#F8F7F6] border border-gray-200 text-[15px] tracking-[0.25em] text-[#111827] tabular-nums placeholder:tracking-normal placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
               />
             </label>
 
+            <p className="text-[11px] text-[#6B7280]">
+              Stored locally as a SHA-256 hash — never sent to any server.
+            </p>
+
             {error && (
-              <p className="text-[12px] font-medium text-on-error-container text-center">
+              <p className="text-[12px] font-medium text-[#FF3B30] text-center">
                 {error}
               </p>
             )}
@@ -221,7 +227,7 @@ export default function SecurityOnboardingModal({
             <button
               type="submit"
               disabled={busy}
-              className="w-full h-12 rounded-xl ping-btn-gold disabled:opacity-60 text-[14.5px] font-semibold transition-colors"
+              className="w-full h-12 rounded-full ping-gradient disabled:opacity-60 text-white shadow-sos text-[14.5px] font-bold transition"
             >
               {busy ? 'Saving...' : 'Save PIN & Continue'}
             </button>
@@ -233,7 +239,7 @@ export default function SecurityOnboardingModal({
                   setError('');
                   setView('device');
                 }}
-                className="text-[12.5px] font-semibold text-sand-beige hover:underline py-1 inline-flex items-center justify-center gap-1.5"
+                className="text-[12.5px] font-semibold text-[#FF4B2B] hover:opacity-80 py-1 inline-flex items-center justify-center gap-1.5"
               >
                 <Fingerprint className="w-4 h-4" aria-hidden="true" />
                 <span>
@@ -246,11 +252,10 @@ export default function SecurityOnboardingModal({
           </form>
         )}
 
-        {/* Skip for now */}
         <button
           type="button"
           onClick={handleSkip}
-          className="text-[12.5px] font-medium text-on-surface-variant hover:text-sand-beige pt-1 border-t border-outline"
+          className="text-[12.5px] font-medium text-[#6B7280] hover:text-[#111827] pt-2 border-t border-gray-100"
         >
           Skip for now
         </button>

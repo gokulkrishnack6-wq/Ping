@@ -716,338 +716,578 @@ export default function App() {
   const isArmed = phase === 'armed';
   const remainingClaps = Math.max(0, requiredSpikes - audio.spikeCount);
   const patternSubtitle = getHomeTriggerSubtitle(settings);
+  const enabledContacts = contacts.filter((c) => c.enabled);
+  const quickModes = [
+    { id: '3-claps', label: 'Claps' },
+    { id: '3-coughs', label: 'Coughs' },
+    { id: '3-snaps', label: 'Snaps' },
+  ] as const;
+
+  const handleQuickMode = (id: '3-claps' | '3-coughs' | '3-snaps') => {
+    const prevEnabled =
+      settings.enabledTriggerIds && settings.enabledTriggerIds.length > 0
+        ? settings.enabledTriggerIds
+        : [settings.activeTriggerId || '3-claps'];
+    const nextEnabled = prevEnabled.includes(id)
+      ? prevEnabled
+      : [id, ...prevEnabled];
+    updateSettings({
+      ...settings,
+      activeTriggerId: id,
+      enabledTriggerIds: nextEnabled,
+      pattern: id === '3-coughs' ? 'cough-test' : '3-claps',
+    });
+    appendLog(`Trigger mode set to ${id}`, 'neutral');
+  };
 
   return (
-    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
-      <div className="h-full w-full max-w-[420px] mx-auto ping-app-bg sm:shadow-frame sm:border-x sm:border-outline flex flex-col overflow-hidden">
-        {/* Screen 2: Main Monitoring Dashboard (Home) */}
-        {activeTab === 'home' && (
-          <div className="flex-1 min-h-0 flex flex-col justify-between">
-            {/* 1. Top Bar (56px, surface, subtle bottom border) */}
-            <header className="shrink-0 h-[56px] ping-header px-4 flex items-center justify-between gap-2 relative z-10">
-              <div className="flex items-center gap-2 shrink-0">
-                <img
-                  src="/ping-icon.png"
-                  alt="Ping"
-                  className="w-8 h-8 object-contain shrink-0"
-                />
-                <span className="font-display text-[17px] font-extrabold tracking-tight text-sand-beige">
-                  PING
-                </span>
-              </div>
+    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center lg:p-4">
+      <div className="h-full w-full lg:max-w-[1280px] lg:rounded-[32px] bg-[#F8F7F6] lg:shadow-frame flex flex-col lg:flex-row overflow-hidden">
+        {/* Desktop Left Sidebar (lg+) */}
+        <div className="hidden lg:flex lg:shrink-0">
+          <BottomNav
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            isArmed={isArmed}
+          />
+        </div>
 
-              <span
-                role="status"
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold ${
-                  isArmed
-                    ? 'bg-gradient-to-r from-olive-green/50 via-deep-teal to-surface-container border border-olive-green text-sand-beige'
-                    : 'bg-surface-container border border-outline text-on-surface-variant'
-                }`}
-              >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    isArmed ? 'bg-terracotta-clay' : 'bg-on-surface-variant/60'
-                  }`}
-                  aria-hidden="true"
-                />
-                {isArmed ? 'Listening' : 'Monitoring OFF'}
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('settings')}
-                aria-label="Profile and Settings"
-                className="w-9 h-9 rounded-full bg-surface-container border border-outline flex items-center justify-center text-sand-beige hover:bg-surface-container-high transition-colors shrink-0"
-              >
-                <User className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </header>
-
-            {/* Inner Content: Zero-Scroll Compact Rhythm */}
-            <main className="flex-1 min-h-0 px-4 py-3 flex flex-col justify-between gap-2.5">
-              {lowBatteryBanner && (
-                <div
-                  role="alert"
-                  className="shrink-0 rounded-xl bg-secondary-container border border-terracotta-clay/60 px-3 py-2 flex items-start justify-between gap-2 text-[11.5px] font-medium text-sand-beige"
-                >
-                  <span className="inline-flex items-start gap-1.5 leading-snug">
-                    <BatteryLow
-                      className="w-4 h-4 shrink-0 mt-0.5 text-terracotta-clay"
-                      aria-hidden="true"
-                    />
-                    <span>{lowBatteryBanner}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setLowBatteryBanner(null)}
-                    aria-label="Dismiss low battery warning"
-                    className="p-0.5 text-on-surface-variant hover:text-sand-beige shrink-0"
-                  >
-                    <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              )}
-
-              {/* 2. Hero Listening Zone */}
-              <section
-                className="flex-1 min-h-0 flex flex-col items-center justify-center text-center gap-3"
-                aria-label="Acoustic monitor"
-              >
-                <div className="relative z-10 flex items-center justify-center">
-                  {/* Subtle flanking waveform ticks */}
-                  <div
-                    className="hidden sm:flex items-center gap-1 mr-4"
-                    aria-hidden="true"
-                  >
-                    <span
-                      className={`w-1 h-3 rounded-full ${
-                        isArmed ? 'bg-olive-green' : 'bg-outline'
-                      }`}
-                    />
-                    <span
-                      className={`w-1 h-5 rounded-full ${
-                        isArmed ? 'bg-sand-beige/85' : 'bg-outline'
-                      }`}
-                    />
-                    <span
-                      className={`w-1 h-3.5 rounded-full ${
-                        isArmed ? 'bg-terracotta-clay/80' : 'bg-outline'
-                      }`}
+        {/* Main Content Column */}
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
+          {/* Screen 2: Main Monitoring Dashboard (Home) */}
+          {activeTab === 'home' && (
+            <div className="flex-1 min-h-0 flex flex-col overflow-hidden tab-fade">
+              {/* Mobile Top Header (< lg) */}
+              <header className="lg:hidden shrink-0 px-5 pt-4 pb-2.5 flex items-center justify-between bg-[#F8F7F6]/90 backdrop-blur-md">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-10 h-10 rounded-2xl bg-white shadow-sm border border-black/[0.04] flex items-center justify-center p-1.5 shrink-0">
+                    <img
+                      src="/ping-icon.png"
+                      alt="Ping"
+                      className="w-full h-full object-contain"
                     />
                   </div>
+                  <div>
+                    <div className="text-[19px] font-extrabold tracking-tight leading-none text-[#111827]">
+                      PING
+                    </div>
+                    <div className="text-[11px] font-medium text-[#6B7280] mt-0.5">
+                      Emergency SOS
+                    </div>
+                  </div>
+                </div>
 
-                  {/* 3 Concentric Stitch Rings + Central Mic Button */}
-                  <div className="relative w-40 h-40 flex items-center justify-center">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('settings')}
+                  aria-label="Profile and Settings"
+                  className="relative w-10 h-10 rounded-full bg-white shadow-sm border border-black/[0.04] flex items-center justify-center active:scale-95 transition shrink-0"
+                >
+                  <User className="w-5 h-5 text-gray-700" aria-hidden="true" />
+                  <span
+                    className={`absolute top-2 right-2 w-2 h-2 rounded-full ring-2 ring-white ${
+                      isArmed ? 'bg-emerald-500' : 'bg-[#FF3B30]'
+                    }`}
+                  />
+                </button>
+              </header>
+
+              {/* Desktop Top Header Bar (lg+) */}
+              <header className="hidden lg:flex shrink-0 items-center justify-between px-7 pt-5 pb-3">
+                <div>
+                  <h1 className="text-[22px] font-extrabold tracking-tight text-[#111827] leading-tight">
+                    Listening for your <span className="ping-text-gradient">safety</span>
+                  </h1>
+                  <p className="text-[12.5px] text-[#6B7280]">
+                    {patternSubtitle} · Keep this window open for hands-free detection
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => geo.requestOnce()}
+                    className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[12px] font-semibold border transition ${
+                      geo.status === 'ready'
+                        ? 'bg-emerald-50 border-emerald-200/80 text-emerald-800'
+                        : geo.status === 'denied'
+                        ? 'bg-rose-50 border-rose-200 text-[#FF3B30]'
+                        : 'bg-white border-black/[0.06] text-[#6B7280]'
+                    }`}
+                  >
                     <span
-                      className={`absolute inset-0 rounded-full border ${
-                        isArmed
-                          ? 'ping-gold-ring-outer animate-ring-pulse-light'
-                          : 'border-outline bg-surface-container/35'
+                      className={`w-2 h-2 rounded-full ${
+                        geo.status === 'ready'
+                          ? 'bg-emerald-500'
+                          : geo.status === 'denied'
+                          ? 'bg-[#FF3B30]'
+                          : 'bg-amber-400'
                       }`}
-                      aria-hidden="true"
                     />
-                    <span
-                      className={`absolute inset-3.5 rounded-full border ${
-                        isArmed
-                          ? 'ping-gold-ring-mid animate-ring-pulse-light'
-                          : 'border-outline bg-surface-container/35'
+                    <span>
+                      {geo.status === 'ready'
+                        ? `Location ON (±${Math.round(geo.location?.accuracy ?? 0)}m)`
+                        : geo.status === 'denied'
+                        ? 'Location denied'
+                        : geo.status === 'locating'
+                        ? 'Getting GPS...'
+                        : 'Allow location'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('settings')}
+                    aria-label="Profile and Settings"
+                    className="w-10 h-10 rounded-full bg-white shadow-sm border border-black/[0.05] flex items-center justify-center text-gray-700 hover:bg-gray-50 transition"
+                  >
+                    <User className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </header>
+
+              {/* Main Body: Mobile 1-col scroll | Desktop 2-col zero-scroll */}
+              <main className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden no-scrollbar px-5 lg:px-7 pb-5 pt-1 flex flex-col lg:grid lg:grid-cols-[1.05fr_0.95fr] gap-4 lg:gap-6">
+                {/* Low-Battery Banner */}
+                {lowBatteryBanner && (
+                  <div
+                    role="alert"
+                    className="lg:col-span-2 shrink-0 rounded-2xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 flex items-start justify-between gap-2 text-[12px] font-medium text-amber-900"
+                  >
+                    <span className="inline-flex items-start gap-2 leading-snug">
+                      <BatteryLow
+                        className="w-4 h-4 shrink-0 mt-0.5 text-amber-600"
+                        aria-hidden="true"
+                      />
+                      <span>{lowBatteryBanner}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setLowBatteryBanner(null)}
+                      aria-label="Dismiss low battery warning"
+                      className="p-0.5 text-amber-700 hover:text-amber-950 shrink-0"
+                    >
+                      <X className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                {/* LEFT COLUMN: Location Pill + Mode Switcher + Listening Orb + SOS CTA */}
+                <section
+                  className="flex flex-col items-center justify-between gap-3 lg:soft-card lg:rounded-3xl lg:p-6 lg:min-h-0"
+                  aria-label="Acoustic monitor"
+                >
+                  {/* Mobile Location Pill */}
+                  <div className="lg:hidden flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => geo.requestOnce()}
+                      className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[12px] font-semibold border shadow-sm active:scale-95 transition ${
+                        geo.status === 'ready'
+                          ? 'bg-emerald-50 border-emerald-200/70 text-emerald-800'
+                          : geo.status === 'denied'
+                          ? 'bg-rose-50 border-rose-200 text-[#FF3B30]'
+                          : 'bg-white border-black/[0.06] text-[#6B7280]'
                       }`}
-                      style={{ animationDelay: '0.4s' }}
-                      aria-hidden="true"
-                    />
-                    <span
-                      className={`absolute inset-7 rounded-full border ${
-                        isArmed
-                          ? 'ping-gold-ring-inner'
-                          : 'border-outline/70 bg-surface-container/55'
-                      }`}
-                      aria-hidden="true"
-                    />
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          geo.status === 'ready'
+                            ? 'bg-emerald-500'
+                            : geo.status === 'denied'
+                            ? 'bg-[#FF3B30]'
+                            : 'bg-amber-400'
+                        }`}
+                      />
+                      <span>
+                        {geo.status === 'ready'
+                          ? 'Location sharing ON'
+                          : geo.status === 'denied'
+                          ? 'Location denied'
+                          : geo.status === 'locating'
+                          ? 'Locating GPS...'
+                          : 'Tap to enable location'}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Mobile Headline & Mode Switcher */}
+                  <div className="text-center space-y-2">
+                    <h1 className="lg:hidden text-[28px] font-extrabold tracking-tight leading-[1.12] text-[#111827]">
+                      Listening for
+                      <br />
+                      your <span className="ping-text-gradient">safety</span>
+                    </h1>
+                    <p className="lg:hidden text-[12.5px] font-medium text-[#6B7280]">
+                      {patternSubtitle}
+                    </p>
+
+                    <div
+                      className="inline-flex p-1 rounded-full bg-white border border-black/[0.06] shadow-sm"
+                      role="tablist"
+                      aria-label="Quick trigger mode"
+                    >
+                      {quickModes.map((m) => {
+                        const active = activeTrigger.id === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            role="tab"
+                            aria-selected={active}
+                            onClick={() => handleQuickMode(m.id)}
+                            className={`px-4 py-1.5 rounded-full text-[12px] font-semibold transition ${
+                              active
+                                ? 'ping-gradient text-white shadow-sm'
+                                : 'text-[#6B7280] hover:text-[#111827]'
+                            }`}
+                          >
+                            {m.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Central Interactive Listening Orb */}
+                  <div
+                    className={`flex flex-col items-center justify-center my-auto ${
+                      isArmed ? '' : 'listening-paused'
+                    }`}
+                  >
+                    <div className="relative w-[184px] h-[184px] flex items-center justify-center">
+                      <span
+                        className="pulse-ring absolute inset-0 rounded-full bg-[#FF512F]/15"
+                        aria-hidden="true"
+                      />
+                      <span
+                        className="pulse-ring delay-1 absolute inset-2 rounded-full bg-[#FF512F]/20"
+                        aria-hidden="true"
+                      />
+                      <span
+                        className="pulse-ring delay-2 absolute inset-5 rounded-full bg-[#FF7A3D]/20"
+                        aria-hidden="true"
+                      />
+                      <span
+                        className="absolute inset-6 rounded-full bg-gradient-to-br from-[#FF3B30]/10 to-[#FF8E53]/15"
+                        aria-hidden="true"
+                      />
+
+                      {/* Flanking Animated Soundwaves */}
+                      <div
+                        className="absolute -left-2 flex items-center gap-[3px] h-8"
+                        aria-hidden="true"
+                      >
+                        <span
+                          className="wave-bar w-[3px] h-3 rounded-full bg-[#FF512F]/50"
+                          style={{ animationDelay: '0.1s' }}
+                        />
+                        <span
+                          className="wave-bar w-[3px] h-6 rounded-full bg-[#FF512F]/80"
+                          style={{ animationDelay: '0.3s' }}
+                        />
+                        <span
+                          className="wave-bar w-[3px] h-4 rounded-full bg-[#FF512F]/60"
+                          style={{ animationDelay: '0.5s' }}
+                        />
+                      </div>
+
+                      <div
+                        className="absolute -right-2 flex items-center gap-[3px] h-8"
+                        aria-hidden="true"
+                      >
+                        <span
+                          className="wave-bar w-[3px] h-4 rounded-full bg-[#FF6B35]/60"
+                          style={{ animationDelay: '0.2s' }}
+                        />
+                        <span
+                          className="wave-bar w-[3px] h-6 rounded-full bg-[#FF6B35]/80"
+                          style={{ animationDelay: '0.4s' }}
+                        />
+                        <span
+                          className="wave-bar w-[3px] h-3 rounded-full bg-[#FF6B35]/50"
+                          style={{ animationDelay: '0.6s' }}
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleToggleArm}
+                        aria-label={
+                          isArmed ? 'Stop monitoring' : 'Start monitoring'
+                        }
+                        className={`relative z-10 w-[108px] h-[108px] rounded-full ring-[6px] ring-white flex items-center justify-center active:scale-95 transition-transform ${
+                          isArmed
+                            ? 'ping-gradient shadow-orb text-white'
+                            : 'bg-gray-200 text-gray-600 shadow-soft'
+                        }`}
+                      >
+                        {isArmed ? (
+                          <Mic className="w-10 h-10" aria-hidden="true" />
+                        ) : (
+                          <MicOff className="w-9 h-9" aria-hidden="true" />
+                        )}
+                      </button>
+
+                      {/* Mini Live Indicator Badge */}
+                      <div
+                        className="absolute bottom-6 right-6 w-8 h-8 rounded-full bg-white shadow-md border border-black/[0.04] flex items-center justify-center gap-[2px]"
+                        aria-hidden="true"
+                      >
+                        <span
+                          className={`wave-bar w-[2.5px] h-2.5 rounded-full ${
+                            isArmed ? 'bg-emerald-500' : 'bg-gray-400'
+                          }`}
+                          style={{ animationDelay: '0s' }}
+                        />
+                        <span
+                          className={`wave-bar w-[2.5px] h-4 rounded-full ${
+                            isArmed ? 'bg-emerald-500' : 'bg-gray-400'
+                          }`}
+                          style={{ animationDelay: '0.2s' }}
+                        />
+                        <span
+                          className={`wave-bar w-[2.5px] h-3 rounded-full ${
+                            isArmed ? 'bg-emerald-500' : 'bg-gray-400'
+                          }`}
+                          style={{ animationDelay: '0.4s' }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="text-center mt-2">
+                      <div className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#111827]">
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            isArmed ? 'bg-emerald-500' : 'bg-gray-400'
+                          }`}
+                        />
+                        <span>
+                          {audio.micStatus === 'requesting'
+                            ? 'Requesting microphone...'
+                            : isArmed
+                            ? 'Listening...'
+                            : 'Paused'}
+                        </span>
+                      </div>
+                      <p className="text-[11.5px] text-[#6B7280] mt-0.5">
+                        {isArmed
+                          ? 'Mic is on · Tap orb to pause detection'
+                          : 'Tap orb to start hands-free listening'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {audio.micError && (
+                    <p className="w-full rounded-2xl bg-rose-50 border border-rose-200 px-3.5 py-2 text-[12px] font-medium text-[#FF3B30] text-center">
+                      {audio.micError}
+                    </p>
+                  )}
+
+                  {/* Full-width SOS CTA + Secondary Monitor Toggle */}
+                  <div className="w-full flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        audio.setPaused(true);
+                        startCountdown('Triggered by: One-tap SOS');
+                      }}
+                      className="w-full min-h-[54px] ping-gradient text-white rounded-full px-5 flex items-center justify-between shadow-sos active:scale-[0.98] transition-transform"
+                    >
+                      <span className="flex items-center gap-3">
+                        <span className="w-8 h-8 rounded-full bg-white/20 flex items-center justify-center text-[12px] font-extrabold">
+                          !
+                        </span>
+                        <span className="text-[15px] font-extrabold tracking-wide">
+                          SOS{' '}
+                          <span className="font-medium text-white/90 text-[13px] ml-1">
+                            Tap to alert now
+                          </span>
+                        </span>
+                      </span>
+                      <span className="text-white/90 text-[18px] leading-none">
+                        ›
+                      </span>
+                    </button>
 
                     <button
                       type="button"
                       onClick={handleToggleArm}
-                      aria-label={
-                        isArmed ? 'Stop monitoring' : 'Start monitoring'
-                      }
-                      className={`relative z-10 w-[84px] h-[84px] rounded-full flex items-center justify-center transition-all active:scale-95 ${
-                        isArmed
-                          ? 'ping-mic-btn-armed'
-                          : 'ping-mic-btn-idle'
-                      }`}
+                      className="w-full h-10 rounded-full bg-white lg:bg-[#F8F7F6] hover:bg-gray-100 border border-black/[0.06] text-[12.5px] font-semibold text-[#374151] inline-flex items-center justify-center gap-2 transition"
                     >
                       {isArmed ? (
-                        <Mic className="w-9 h-9" aria-hidden="true" />
+                        <>
+                          <Square
+                            className="w-3 h-3 fill-current text-[#FF4B2B]"
+                            aria-hidden="true"
+                          />
+                          <span>Pause Listening</span>
+                        </>
                       ) : (
-                        <MicOff className="w-8 h-8" aria-hidden="true" />
+                        <>
+                          <Mic className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                          <span>Start Listening</span>
+                        </>
                       )}
                     </button>
                   </div>
+                </section>
 
-                  <div
-                    className="hidden sm:flex items-center gap-1 ml-4"
-                    aria-hidden="true"
-                  >
-                    <span
-                      className={`w-1 h-3.5 rounded-full ${
-                        isArmed ? 'bg-terracotta-clay/80' : 'bg-outline'
-                      }`}
-                    />
-                    <span
-                      className={`w-1 h-5 rounded-full ${
-                        isArmed ? 'bg-sand-beige/85' : 'bg-outline'
-                      }`}
-                    />
-                    <span
-                      className={`w-1 h-3 rounded-full ${
-                        isArmed ? 'bg-olive-green' : 'bg-outline'
-                      }`}
-                    />
-                  </div>
-                </div>
+                {/* RIGHT COLUMN: 3-Step Trigger Sequence + Live Waveform + Contacts Summary */}
+                <div className="flex flex-col gap-4 lg:min-h-0 lg:overflow-hidden">
+                  {/* Trigger Sequence & Live Waveform Card */}
+                  <article className="soft-card rounded-3xl p-4 lg:p-5 shrink-0 flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11.5px] font-bold text-[#6B7280] uppercase tracking-wider">
+                        Trigger Sequence
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleSimulateTrigger}
+                        className="text-[12px] font-bold text-[#FF4B2B] hover:opacity-80 active:scale-95 transition"
+                      >
+                        Test SOS ›
+                      </button>
+                    </div>
 
-                <div className="relative z-10 flex flex-col gap-0.5">
-                  <h1 className="font-headline text-[20px] font-bold tracking-tight text-sand-beige leading-tight">
-                    {isArmed
-                      ? 'Listening for your safety'
-                      : 'Tap to start monitoring'}
-                  </h1>
-                  <p className="text-[13px] text-on-surface-variant">{patternSubtitle}</p>
-                </div>
-
-                {audio.micError && (
-                  <p className="relative z-10 w-full rounded-xl bg-error-container border border-error/50 px-3 py-2 text-[12px] font-medium text-on-error-container">
-                    {audio.micError}
-                  </p>
-                )}
-              </section>
-
-              {/* 3. Compact Audio & Clap Card */}
-              <article className="shrink-0 ping-wave-card rounded-2xl p-3.5 flex flex-col gap-2.5">
-                <div className="flex items-center justify-between text-[10.5px] font-bold tracking-[0.08em] uppercase">
-                  <span className="text-on-surface-variant">AMBIENT SOUND</span>
-                  <span
-                    className={isArmed ? 'text-sand-beige' : 'text-on-surface-variant'}
-                  >
-                    {isArmed ? 'AUDIO ACTIVE' : 'AUDIO IDLE'}
-                  </span>
-                </div>
-
-                <Visualizer
-                  waveformRef={audio.waveformRef}
-                  threshold={settings.threshold}
-                  phase={phase}
-                  spikeCount={audio.spikeCount}
-                  isListening={audio.isListening}
-                />
-
-                <div className="pt-2 border-t border-outline flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10.5px] font-bold tracking-[0.08em] uppercase text-on-surface-variant">
-                      {activeTrigger.unitLabel} DETECTION
-                    </span>
-                    <span className="text-[11px] text-on-surface-variant tabular-nums">
-                      {audio.spikeCount > 0
-                        ? `Waiting for ${remainingClaps} more within 2.5s`
-                        : 'Ready'}
-                    </span>
-                  </div>
-
-                  <div
-                    className={`grid gap-1.5 ${
-                      requiredSpikes === 1
-                        ? 'grid-cols-1'
-                        : requiredSpikes === 2
-                        ? 'grid-cols-2'
-                        : requiredSpikes === 4
-                        ? 'grid-cols-4'
-                        : requiredSpikes === 5
-                        ? 'grid-cols-5'
-                        : 'grid-cols-3'
-                    }`}
-                  >
-                    {Array.from({ length: requiredSpikes }).map((_, idx) => {
-                      const detected = idx < audio.spikeCount;
-                      return (
-                        <div
-                          key={idx}
-                          className={`h-8 rounded-full flex items-center justify-center text-[10.5px] font-bold tracking-wide transition-colors ${
-                            detected
-                              ? 'bg-gradient-to-br from-sand-beige to-terracotta-clay text-on-primary border border-sand-beige/60'
-                              : 'bg-surface/75 border border-outline text-on-surface-variant'
-                          }`}
-                        >
-                          {detected
-                            ? `${activeTrigger.unitLabel} ${idx + 1} ✓`
-                            : `${activeTrigger.unitLabel} ${idx + 1}`}
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </article>
-
-              {/* 4. Primary Action Row: Monitor Toggle + One-Tap SOS */}
-              <div className="shrink-0 grid grid-cols-[1fr_auto] gap-2">
-                <button
-                  type="button"
-                  onClick={handleToggleArm}
-                  className={`h-12 rounded-xl active:scale-[0.99] transition-all text-[14.5px] font-semibold inline-flex items-center justify-center gap-2 ${
-                    isArmed ? 'ping-btn-dark' : 'ping-btn-gold'
-                  }`}
-                >
-                  {audio.micStatus === 'requesting' ? (
-                    <span>Requesting Mic...</span>
-                  ) : isArmed ? (
-                    <>
-                      <Square
-                        className="w-3.5 h-3.5 fill-current"
+                    {/* Circular Step Progress Indicators */}
+                    <div className="relative flex items-center justify-between px-2 py-1">
+                      <div
+                        className="absolute left-10 right-10 top-1/2 -translate-y-1/2 border-t-2 border-dashed border-gray-200 z-0"
                         aria-hidden="true"
                       />
-                      <span>Stop Monitoring</span>
-                    </>
-                  ) : (
-                    <span>Start Monitoring</span>
-                  )}
-                </button>
+                      {Array.from({ length: requiredSpikes }).map((_, idx) => {
+                        const detected = idx < audio.spikeCount;
+                        return (
+                          <div
+                            key={idx}
+                            className={`relative z-10 w-14 h-14 sm:w-16 sm:h-16 rounded-full flex flex-col items-center justify-center transition-all duration-300 shadow-sm ${
+                              detected
+                                ? 'ping-gradient border-2 border-white text-white scale-105 shadow-md'
+                                : 'bg-white border-2 border-gray-200 text-[#111827]'
+                            }`}
+                          >
+                            <span
+                              className={`text-[9.5px] font-semibold uppercase ${
+                                detected ? 'text-white/85' : 'text-gray-400'
+                              }`}
+                            >
+                              {activeTrigger.unitLabel}
+                            </span>
+                            <span className="text-[17px] font-extrabold leading-tight tabular-nums">
+                              {idx + 1}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    audio.setPaused(true);
-                    startCountdown('Triggered by: One-tap SOS');
-                  }}
-                  className="h-12 px-4 rounded-xl bg-error-deep hover:bg-error border border-error active:scale-[0.98] transition-all text-white text-[13.5px] font-extrabold tracking-wide shrink-0"
-                >
-                  SOS
-                </button>
-              </div>
+                    <p className="text-center text-[11px] font-medium text-[#6B7280]">
+                      {audio.spikeCount > 0
+                        ? `Waiting for ${remainingClaps} more within 2.5s to start countdown`
+                        : `Make ${requiredSpikes} consecutive sounds to start stealth countdown`}
+                    </p>
 
-              {/* 5. Emergency Contact Strip */}
-              <button
-                type="button"
-                onClick={() => setActiveTab('settings')}
-                className="shrink-0 w-full rounded-xl ping-contact-card px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition-colors"
-              >
-                <div className="min-w-0">
-                  <div className="text-[10px] font-bold tracking-[0.08em] uppercase text-sand-beige">
-                    EMERGENCY CONTACTS ({contacts.filter((c) => c.enabled).length || (settings.contactPhone ? 1 : 0)})
-                  </div>
-                  <div className="text-[13.5px] font-bold text-sand-beige truncate leading-tight mt-0.5">
-                    {(() => {
-                      const enabledList = contacts.filter((c) => c.enabled);
-                      const primary = enabledList[0];
-                      const primaryLabel = primary
-                        ? primary.relation
-                          ? `${primary.relation} (${primary.name})`
-                          : primary.name
-                        : settings.contactName.trim() || 'Not configured';
-                      const extra = enabledList.length - 1;
-                      return extra > 0 ? `${primaryLabel} + ${extra} more` : primaryLabel;
-                    })()}
-                  </div>
-                  <div className="text-[11.5px] text-on-surface-variant tabular-nums truncate">
-                    {contacts.find((c) => c.enabled)?.phone ||
-                      settings.contactPhone.trim() ||
-                      'Tap to add number'}
-                  </div>
+                    <div className="pt-2 border-t border-gray-100">
+                      <div className="flex items-center justify-between text-[10px] font-bold tracking-wider uppercase text-[#9CA3AF] mb-1">
+                        <span>Live Mic Level</span>
+                        <span className={isArmed ? 'text-emerald-600' : ''}>
+                          {isArmed ? 'Active' : 'Idle'}
+                        </span>
+                      </div>
+                      <Visualizer
+                        waveformRef={audio.waveformRef}
+                        threshold={settings.threshold}
+                        phase={phase}
+                        spikeCount={audio.spikeCount}
+                        isListening={audio.isListening}
+                      />
+                    </div>
+                  </article>
+
+                  {/* Emergency Contacts Summary Card */}
+                  <article className="soft-card rounded-3xl p-4 lg:p-5 flex flex-col lg:flex-1 lg:min-h-0 overflow-hidden">
+                    <div className="flex items-center justify-between mb-3 shrink-0">
+                      <div>
+                        <h2 className="text-[14px] font-bold text-[#111827] leading-tight">
+                          Emergency contacts
+                        </h2>
+                        <p className="text-[11px] text-[#6B7280] mt-0.5">
+                          {enabledContacts.length}{' '}
+                          {enabledContacts.length === 1 ? 'person' : 'people'} will
+                          be alerted via WhatsApp &amp; SMS
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('settings')}
+                        className="text-[12px] font-semibold text-[#FF4B2B] hover:opacity-80"
+                      >
+                        Manage ›
+                      </button>
+                    </div>
+
+                    {enabledContacts.length === 0 ? (
+                      <div className="py-4 text-center text-[12.5px] text-[#6B7280]">
+                        No contacts configured yet.{' '}
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('settings')}
+                          className="font-bold text-[#FF4B2B] underline"
+                        >
+                          Add a contact
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-gray-100 lg:flex-1 lg:min-h-0 lg:overflow-y-auto card-scroll pr-0.5">
+                        {enabledContacts.map((contact) => {
+                          const initials = contact.name
+                            .split(' ')
+                            .filter(Boolean)
+                            .map((w) => w[0])
+                            .join('')
+                            .toUpperCase()
+                            .slice(0, 2);
+                          return (
+                            <div
+                              key={contact.id}
+                              className="flex items-center justify-between py-2.5 gap-3"
+                            >
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span className="w-10 h-10 rounded-full bg-rose-50 text-[#FF4B2B] font-bold text-[12.5px] flex items-center justify-center shrink-0">
+                                  {initials || 'EC'}
+                                </span>
+                                <div className="min-w-0">
+                                  <div className="text-[13.5px] font-bold text-[#111827] truncate">
+                                    {contact.name}
+                                  </div>
+                                  <div className="text-[11px] text-[#6B7280] truncate tabular-nums">
+                                    {contact.relation ? `${contact.relation} · ` : ''}
+                                    {contact.channel === 'both'
+                                      ? 'WA & SMS'
+                                      : contact.channel.toUpperCase()}{' '}
+                                    · {contact.phone}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('settings')}
+                      className="shrink-0 w-full mt-2 pt-3 border-t border-dashed border-gray-200 text-[12.5px] font-semibold text-[#FF4B2B] hover:opacity-80 transition"
+                    >
+                      + Add or edit contacts
+                    </button>
+                  </article>
                 </div>
-
-                <span
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold shrink-0 ${
-                    audio.micStatus === 'denied' || audio.micStatus === 'error'
-                      ? 'bg-error-container border border-error/50 text-on-error-container'
-                      : 'bg-status-active-container border border-olive-green text-sand-beige'
-                  }`}
-                >
-                  {audio.micStatus === 'denied' || audio.micStatus === 'error'
-                    ? 'Mic Needed'
-                    : 'Mic Ready'}
-                </span>
-              </button>
-            </main>
-          </div>
-        )}
+              </main>
+            </div>
+          )}
 
         {/* Screen 6: Activity Log */}
         {activeTab === 'activity' && (
@@ -1071,8 +1311,16 @@ export default function App() {
           />
         )}
 
-        {/* 6. Bottom Navigation Bar */}
-        <BottomNav activeTab={activeTab} onChange={setActiveTab} />
+        </div>
+
+        {/* Mobile / Tablet Bottom Navigation Bar (< lg) */}
+        <div className="lg:hidden shrink-0">
+          <BottomNav
+            activeTab={activeTab}
+            onChange={setActiveTab}
+            isArmed={isArmed}
+          />
+        </div>
       </div>
 
       {/* Screen 3: SOS Countdown Overlay */}

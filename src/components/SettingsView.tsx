@@ -77,14 +77,12 @@ function Toggle({
       aria-label={label}
       onClick={onToggle}
       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 transition-colors ${
-        checked
-          ? 'bg-primary border border-sand-beige/60'
-          : 'bg-surface border border-outline'
+        checked ? 'ping-gradient' : 'bg-gray-200'
       }`}
     >
       <span
-        className={`inline-block h-5 w-5 rounded-full shadow-sm transition-transform ${
-          checked ? 'translate-x-5 bg-on-primary' : 'translate-x-0 bg-on-surface-variant'
+        className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${
+          checked ? 'translate-x-5' : 'translate-x-0'
         }`}
       />
     </button>
@@ -399,35 +397,40 @@ export default function SettingsView({
 
   const micBadge =
     micStatus === 'listening'
-      ? { text: 'Granted', cls: 'bg-status-active-container border border-olive-green text-sand-beige' }
+      ? { text: 'Granted', cls: 'bg-emerald-50 border border-emerald-200/80 text-emerald-700' }
       : micStatus === 'denied' || micStatus === 'error'
-      ? { text: 'Needed', cls: 'bg-error-container border border-error/50 text-on-error-container' }
-      : { text: 'Idle', cls: 'bg-surface border border-outline text-on-surface-variant' };
+      ? { text: 'Needed', cls: 'bg-rose-50 border border-rose-200 text-[#FF3B30]' }
+      : { text: 'Idle', cls: 'bg-gray-100 border border-gray-200 text-gray-600' };
 
   const geoBadge =
     geoStatus === 'ready'
-      ? { text: 'Granted', cls: 'bg-status-active-container border border-olive-green text-sand-beige' }
+      ? { text: 'Granted', cls: 'bg-emerald-50 border border-emerald-200/80 text-emerald-700' }
       : geoStatus === 'denied'
-      ? { text: 'Denied', cls: 'bg-error-container border border-error/50 text-on-error-container' }
+      ? { text: 'Denied', cls: 'bg-rose-50 border border-rose-200 text-[#FF3B30]' }
       : geoStatus === 'locating'
-      ? { text: 'Locating', cls: 'bg-secondary-container border border-terracotta-clay/60 text-sand-beige' }
-      : { text: 'On arm', cls: 'bg-surface border border-outline text-on-surface-variant' };
+      ? { text: 'Locating', cls: 'bg-amber-50 border border-amber-200/80 text-amber-700' }
+      : { text: 'On arm', cls: 'bg-gray-100 border border-gray-200 text-gray-600' };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col ping-forest-bg">
-      <header className="shrink-0 h-[56px] ping-header px-5 flex items-center justify-between">
-        <h1 className="font-headline text-[18px] font-bold tracking-tight text-sand-beige">
-          Settings
-        </h1>
+    <div className="flex-1 min-h-0 flex flex-col tab-fade">
+      <header className="shrink-0 px-5 lg:px-7 pt-5 pb-3 flex items-center justify-between">
+        <div>
+          <h1 className="text-[24px] font-extrabold tracking-tight text-[#111827]">
+            Settings
+          </h1>
+          <p className="text-[12px] text-[#6B7280]">
+            Customize triggers, contacts, stealth lock, and safety alerts
+          </p>
+        </div>
       </header>
 
-      <main className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 flex flex-col gap-3.5">
+      <main className="flex-1 min-h-0 overflow-y-auto card-scroll px-5 lg:px-7 pb-6 grid grid-cols-1 lg:grid-cols-2 gap-4 content-start">
         {/* My Profile */}
         <section className="flex flex-col gap-1.5">
           <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
             My Profile
           </h2>
-          <div className="safety-card rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <div className="soft-card rounded-3xl px-4 py-3 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-[14px] font-semibold text-ink truncate">
                 {settings.userName.trim() || 'Not set'}
@@ -439,7 +442,7 @@ export default function SettingsView({
             <button
               type="button"
               onClick={onEditProfile}
-              className="px-3 py-1 rounded-full border border-outline bg-primary-container text-[13px] font-semibold text-sand-beige hover:bg-surface-container-high transition-colors shrink-0"
+              className="px-3 py-1 rounded-full border border-gray-200 bg-orange-50 hover:bg-orange-100 text-[13px] font-semibold text-[#111827] hover:bg-[#F8F7F6] transition-colors shrink-0"
             >
               Edit
             </button>
@@ -459,14 +462,14 @@ export default function SettingsView({
                 setContactError('');
                 setShowAddContact((v) => !v);
               }}
-              className="px-3 py-1 rounded-full border border-outline bg-primary-container text-[12px] font-semibold text-sand-beige hover:bg-surface-container-high transition-colors inline-flex items-center gap-1 shrink-0"
+              className="px-3 py-1 rounded-full border border-gray-200 bg-orange-50 hover:bg-orange-100 text-[12px] font-semibold text-[#111827] hover:bg-[#F8F7F6] transition-colors inline-flex items-center gap-1 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               {showAddContact ? 'Close' : 'Add Contact'}
             </button>
           </div>
 
-          <div className="safety-card rounded-2xl divide-y divide-border overflow-hidden">
+          <div className="soft-card rounded-3xl divide-y divide-gray-100 overflow-hidden">
             {contacts.length === 0 ? (
               <div className="px-4 py-3 text-[13px] text-ink-muted">
                 No emergency contacts saved. Tap Add Contact to configure one.
@@ -478,9 +481,9 @@ export default function SettingsView({
                   return (
                     <div
                       key={contact.id}
-                      className="p-3.5 bg-[#0A0F0D]/55 flex flex-col gap-2"
+                      className="p-3.5 bg-[#F8F7F6] flex flex-col gap-2"
                     >
-                      <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#C4A468]">
+                      <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#FF4B2B]">
                         Edit Contact
                       </span>
                       <input
@@ -488,14 +491,14 @@ export default function SettingsView({
                         value={editName}
                         onChange={(e) => setEditName(e.target.value)}
                         placeholder="Contact name (e.g. Amma)"
-                        className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                        className="w-full h-10 px-3 rounded-xl bg-[#F8F7F6] border border-gray-200 text-[13px] text-[#111827] placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                       />
                       <input
                         type="text"
                         value={editRelation}
                         onChange={(e) => setEditRelation(e.target.value)}
                         placeholder="Relation (optional, e.g. Mother, Father, Friend)"
-                        className="w-full h-10 px-3 rounded-xl bg-surface border border-outline text-[13px] text-sand-beige placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                        className="w-full h-10 px-3 rounded-xl bg-[#F8F7F6] border border-gray-200 text-[13px] text-[#111827] placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                       />
                       <input
                         type="tel"
@@ -503,9 +506,9 @@ export default function SettingsView({
                         value={editPhone}
                         onChange={(e) => setEditPhone(e.target.value)}
                         placeholder="Phone (e.g. +91 9876543210)"
-                        className="w-full h-10 px-3 rounded-xl bg-surface border border-outline text-[13px] text-sand-beige tabular-nums placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                        className="w-full h-10 px-3 rounded-xl bg-[#F8F7F6] border border-gray-200 text-[13px] text-[#111827] tabular-nums placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                       />
-                      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-surface border border-outline">
+                      <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#F8F7F6] border border-gray-200">
                         {(['whatsapp', 'sms', 'both'] as const).map((ch) => (
                           <button
                             key={ch}
@@ -513,8 +516,8 @@ export default function SettingsView({
                             onClick={() => setEditChannel(ch)}
                             className={`h-8 rounded-md text-[11px] font-semibold transition-colors ${
                               editChannel === ch
-                                ? 'ping-btn-gold'
-                                : 'text-on-surface-variant hover:text-sand-beige'
+                                ? 'ping-gradient text-white shadow-sm'
+                                : 'text-[#6B7280] hover:text-[#111827]'
                             }`}
                           >
                             {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
@@ -522,7 +525,7 @@ export default function SettingsView({
                         ))}
                       </div>
                       {editError && (
-                        <p className="text-[11.5px] font-medium text-on-error-container">
+                        <p className="text-[11.5px] font-medium text-[#FF3B30]">
                           {editError}
                         </p>
                       )}
@@ -530,14 +533,14 @@ export default function SettingsView({
                         <button
                           type="button"
                           onClick={cancelEditContact}
-                          className="h-10 rounded-xl ping-btn-dark text-[13px] font-semibold"
+                          className="h-10 rounded-xl bg-gray-100 hover:bg-gray-200 text-[#111827] border border-gray-200 text-[13px] font-semibold"
                         >
                           Cancel
                         </button>
                         <button
                           type="button"
                           onClick={() => handleSaveEditContact(contact.id)}
-                          className="h-10 rounded-xl ping-btn-gold text-[13px] font-semibold"
+                          className="h-10 rounded-xl ping-gradient text-white shadow-sm text-[13px] font-semibold"
                         >
                           Save
                         </button>
@@ -551,16 +554,16 @@ export default function SettingsView({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-[14px] font-semibold text-sand-beige truncate">
+                          <span className="text-[14px] font-semibold text-[#111827] truncate">
                             {contact.name}
                           </span>
                           {contact.relation && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-secondary-container border border-terracotta-clay/50 text-sand-beige text-[10px] font-semibold shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-full bg-orange-50 border border-orange-200 text-[#111827] text-[10px] font-semibold shrink-0">
                               {contact.relation}
                             </span>
                           )}
                         </div>
-                        <div className="text-[12px] text-on-surface-variant tabular-nums">
+                        <div className="text-[12px] text-[#6B7280] tabular-nums">
                           {contact.phone}
                         </div>
                       </div>
@@ -578,7 +581,7 @@ export default function SettingsView({
                           type="button"
                           onClick={() => startEditContact(contact)}
                           aria-label={`Edit ${contact.name}`}
-                          className="w-7 h-7 rounded-lg text-sand-beige hover:bg-primary-container flex items-center justify-center transition-colors"
+                          className="w-7 h-7 rounded-lg text-[#111827] hover:bg-orange-50 hover:bg-orange-100 flex items-center justify-center transition-colors"
                         >
                           <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -586,7 +589,7 @@ export default function SettingsView({
                           type="button"
                           onClick={() => handleRemoveContact(contact.id)}
                           aria-label={`Delete ${contact.name}`}
-                          className="w-7 h-7 rounded-lg text-on-surface-variant hover:text-on-error-container hover:bg-error-container flex items-center justify-center transition-colors"
+                          className="w-7 h-7 rounded-lg text-[#6B7280] hover:text-[#FF3B30] hover:bg-rose-50 flex items-center justify-center transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -595,7 +598,7 @@ export default function SettingsView({
 
                     {/* Per-Contact Channel Routing */}
                     <div
-                      className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-surface border border-outline"
+                      className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#F8F7F6] border border-gray-200"
                       role="radiogroup"
                       aria-label={`Channel for ${contact.name}`}
                     >
@@ -612,8 +615,8 @@ export default function SettingsView({
                             }
                             className={`h-7 rounded-md text-[11px] font-semibold capitalize transition-colors ${
                               active
-                                ? 'ping-btn-gold'
-                                : 'text-on-surface-variant hover:text-sand-beige'
+                                ? 'ping-gradient text-white shadow-sm'
+                                : 'text-[#6B7280] hover:text-[#111827]'
                             }`}
                           >
                             {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
@@ -627,20 +630,20 @@ export default function SettingsView({
             )}
 
             {showAddContact && (
-              <div className="p-3.5 bg-surface/55 flex flex-col gap-2">
+              <div className="p-3.5 bg-[#F8F7F6] flex flex-col gap-2">
                 <input
                   type="text"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="Contact name (e.g. Amma)"
-                  className="w-full h-10 px-3 rounded-xl bg-surface border border-outline text-[13px] text-sand-beige placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                  className="w-full h-10 px-3 rounded-xl bg-[#F8F7F6] border border-gray-200 text-[13px] text-[#111827] placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                 />
                 <input
                   type="text"
                   value={newRelation}
                   onChange={(e) => setNewRelation(e.target.value)}
                   placeholder="Relation (optional, e.g. Mother, Father, Friend)"
-                  className="w-full h-10 px-3 rounded-xl bg-[#0A0F0D] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                  className="w-full h-10 px-3 rounded-xl bg-[#F8F7F6] border border-gray-200 text-[13px] text-[#111827] placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                 />
                 <input
                   type="tel"
@@ -648,9 +651,9 @@ export default function SettingsView({
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="Phone (e.g. +91 9876543210)"
-                  className="w-full h-10 px-3 rounded-xl bg-surface border border-outline text-[13px] text-sand-beige tabular-nums placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                  className="w-full h-10 px-3 rounded-xl bg-[#F8F7F6] border border-gray-200 text-[13px] text-[#111827] tabular-nums placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                 />
-                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-surface border border-outline">
+                <div className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-[#F8F7F6] border border-gray-200">
                   {(['whatsapp', 'sms', 'both'] as const).map((ch) => (
                     <button
                       key={ch}
@@ -658,8 +661,8 @@ export default function SettingsView({
                       onClick={() => setNewChannel(ch)}
                       className={`h-8 rounded-md text-[11px] font-semibold transition-colors ${
                         newChannel === ch
-                          ? 'ping-btn-gold'
-                          : 'text-on-surface-variant hover:text-sand-beige'
+                          ? 'ping-gradient text-white shadow-sm'
+                          : 'text-[#6B7280] hover:text-[#111827]'
                       }`}
                     >
                       {ch === 'whatsapp' ? 'WhatsApp' : ch.toUpperCase()}
@@ -667,14 +670,14 @@ export default function SettingsView({
                   ))}
                 </div>
                 {contactError && (
-                  <p className="text-[11.5px] font-medium text-on-error-container">
+                  <p className="text-[11.5px] font-medium text-[#FF3B30]">
                     {contactError}
                   </p>
                 )}
                 <button
                   type="button"
                   onClick={handleAddContact}
-                  className="w-full h-10 rounded-xl ping-btn-gold text-[13px] font-semibold"
+                  className="w-full h-10 rounded-xl ping-gradient text-white shadow-sm text-[13px] font-semibold"
                 >
                   Save Contact
                 </button>
@@ -688,13 +691,13 @@ export default function SettingsView({
           <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
             Sound Detection
           </h2>
-          <div className="safety-card rounded-2xl divide-y divide-border">
+          <div className="soft-card rounded-3xl divide-y divide-gray-100">
             <div className="p-3.5 flex flex-col gap-2.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-medium text-sand-beige">
+                <span className="text-[13px] font-medium text-[#111827]">
                   Alert Trigger
                 </span>
-                <span className="text-[11px] font-semibold text-sand-beige tabular-nums">
+                <span className="text-[11px] font-semibold text-[#111827] tabular-nums">
                   {enabledTriggerIds.length} active
                 </span>
               </div>
@@ -708,10 +711,10 @@ export default function SettingsView({
                       key={preset.id}
                       className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 transition-colors ${
                         isActive
-                          ? 'bg-secondary-container border-terracotta-clay/65'
+                          ? 'bg-orange-50 border-[#FF6B35]/60'
                           : isEnabled
-                          ? 'bg-surface-container-high border-outline'
-                          : 'bg-surface/70 border-outline'
+                          ? 'bg-[#F8F7F6] border-gray-200'
+                          : 'bg-[#F8F7F6] border-gray-200'
                       }`}
                     >
                       <button
@@ -724,7 +727,7 @@ export default function SettingsView({
                         <span
                           className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border ${
                             isActive
-                              ? 'bg-[#C4A468] border-[#C4A468] text-[#0A0F0D]'
+                              ? 'bg-[#FF4B2B] border-[#FF4B2B] text-white'
                               : 'border-[#94A39B]/60'
                           }`}
                           aria-hidden="true"
@@ -732,10 +735,10 @@ export default function SettingsView({
                           {isActive && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[12.5px] font-semibold text-[#F2EFE9] truncate">
+                          <span className="block text-[12.5px] font-semibold text-[#111827] truncate">
                             {preset.label}
                           </span>
-                          <span className="block text-[10.5px] text-[#94A39B]">
+                          <span className="block text-[10.5px] text-[#6B7280]">
                             {preset.requiredSpikes}× {preset.mode === 'sustained' ? 'sustained' : 'impulse'}
                           </span>
                         </span>
@@ -747,8 +750,8 @@ export default function SettingsView({
                         aria-label={`${isEnabled ? 'Disable' : 'Enable'} ${preset.label}`}
                         className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 transition-colors ${
                           isEnabled
-                            ? 'bg-[#1F5A45]/60 border-[#34D399]/35 text-[#34D399]'
-                            : 'bg-[#0A0F0D] border-[#2D423A] text-[#94A39B]'
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                            : 'bg-[#F8F7F6] border-gray-200 text-[#6B7280]'
                         }`}
                       >
                         {isEnabled ? 'ON' : 'OFF'}
@@ -766,10 +769,10 @@ export default function SettingsView({
                       key={custom.id}
                       className={`rounded-xl border px-3 py-2 flex items-center justify-between gap-2 transition-colors ${
                         isActive
-                          ? 'bg-[#3D2E12]/65 border-[#C4A468]/65'
+                          ? 'bg-orange-50 border-[#FF6B35]/55'
                           : isEnabled
-                          ? 'bg-[#182923]/75 border-[#2D423A]'
-                          : 'bg-[#0A0F0D]/70 border-[#2D423A]'
+                          ? 'bg-[#F8F7F6] border-gray-200'
+                          : 'bg-[#F8F7F6] border-gray-200'
                       }`}
                     >
                       <button
@@ -782,7 +785,7 @@ export default function SettingsView({
                         <span
                           className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 border ${
                             isActive
-                              ? 'bg-[#C4A468] border-[#C4A468] text-[#0A0F0D]'
+                              ? 'bg-[#FF4B2B] border-[#FF4B2B] text-white'
                               : 'border-[#94A39B]/60'
                           }`}
                           aria-hidden="true"
@@ -790,10 +793,10 @@ export default function SettingsView({
                           {isActive && <Check className="w-2.5 h-2.5 stroke-[3]" />}
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[12.5px] font-semibold text-[#F2EFE9] truncate">
+                          <span className="block text-[12.5px] font-semibold text-[#111827] truncate">
                             {custom.name}
                           </span>
-                          <span className="block text-[10.5px] text-[#94A39B] tabular-nums">
+                          <span className="block text-[10.5px] text-[#6B7280] tabular-nums">
                             {custom.repeatCount}× custom
                             {typeof custom.calibratedThreshold === 'number'
                               ? ` · calibrated ${custom.calibratedThreshold.toFixed(2)}`
@@ -809,8 +812,8 @@ export default function SettingsView({
                           aria-label={`${isEnabled ? 'Disable' : 'Enable'} ${custom.name}`}
                           className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
                             isEnabled
-                              ? 'bg-[#1F5A45]/60 border-[#34D399]/35 text-[#34D399]'
-                              : 'bg-[#0A0F0D] border-[#2D423A] text-[#94A39B]'
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                              : 'bg-[#F8F7F6] border-gray-200 text-[#6B7280]'
                           }`}
                         >
                           {isEnabled ? 'ON' : 'OFF'}
@@ -819,7 +822,7 @@ export default function SettingsView({
                           type="button"
                           onClick={() => handleDeleteCustomTrigger(custom.id)}
                           aria-label={`Delete ${custom.name}`}
-                          className="w-6 h-6 rounded-md text-[#94A39B] hover:text-[#FCA5A5] hover:bg-crimson-soft flex items-center justify-center transition-colors"
+                          className="w-6 h-6 rounded-md text-[#6B7280] hover:text-[#FF3B30] hover:bg-rose-50 flex items-center justify-center transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
@@ -835,7 +838,7 @@ export default function SettingsView({
                     setCustomError('');
                     setShowCustomTriggerForm((v) => !v);
                   }}
-                  className="w-full h-9 rounded-xl bg-[#3D2E12]/35 hover:bg-[#5C4314]/50 border border-dashed border-[#C4A468]/50 text-[#C4A468] hover:text-[#F2EFE9] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="w-full h-9 rounded-xl bg-orange-50/60 hover:bg-orange-100 border border-dashed border-[#FF6B35]/45 text-[#FF4B2B] hover:text-[#111827] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{showCustomTriggerForm ? 'Hide Custom Trigger Form' : 'Other / Custom Trigger'}</span>
@@ -843,11 +846,11 @@ export default function SettingsView({
               </div>
 
               {showCustomTriggerForm && (
-                <div className="rounded-xl bg-[#0A0F0D]/70 border border-[#2D423A] p-3 flex flex-col gap-2.5">
+                <div className="rounded-xl bg-[#F8F7F6] border border-gray-200 p-3 flex flex-col gap-2.5">
                   <div className="flex flex-col gap-1">
                     <label
                       htmlFor="custom-trigger-name"
-                      className="text-[11.5px] font-medium text-[#94A39B]"
+                      className="text-[11.5px] font-medium text-[#6B7280]"
                     >
                       Custom trigger name
                     </label>
@@ -857,15 +860,15 @@ export default function SettingsView({
                       value={customName}
                       onChange={(e) => setCustomName(e.target.value)}
                       placeholder='e.g. "2 hard knocks", "Key jingle"'
-                      className="w-full h-10 px-3 rounded-xl bg-[#14211C] border border-[#2D423A] text-[13px] text-[#F2EFE9] placeholder:text-[#94A39B]/60 focus:border-[#C4A468] focus:outline-none"
+                      className="w-full h-10 px-3 rounded-xl bg-white border border-gray-200 text-[13px] text-[#111827] placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                     />
                   </div>
 
                   <div className="flex flex-col gap-1">
-                    <span className="text-[11.5px] font-medium text-[#94A39B]">
+                    <span className="text-[11.5px] font-medium text-[#6B7280]">
                       Repeat count
                     </span>
-                    <div className="grid grid-cols-5 gap-1 p-0.5 rounded-lg bg-[#14211C] border border-[#2D423A]">
+                    <div className="grid grid-cols-5 gap-1 p-0.5 rounded-lg bg-white border border-gray-200">
                       {REPEAT_OPTIONS.map((cnt) => (
                         <button
                           key={cnt}
@@ -873,8 +876,8 @@ export default function SettingsView({
                           onClick={() => setCustomRepeat(cnt)}
                           className={`h-8 rounded-md text-[12px] font-semibold tabular-nums transition-colors ${
                             customRepeat === cnt
-                              ? 'ping-btn-gold'
-                              : 'text-[#94A39B] hover:text-[#F2EFE9]'
+                              ? 'ping-gradient text-white shadow-sm'
+                              : 'text-[#6B7280] hover:text-[#111827]'
                           }`}
                         >
                           {cnt}×
@@ -888,7 +891,7 @@ export default function SettingsView({
                       type="button"
                       disabled={recordingSample}
                       onClick={() => void handleRecordSample()}
-                      className="w-full h-9 rounded-xl bg-[#182923] hover:bg-[#1e332c] border border-[#C4A468]/40 text-[#E5C787] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 transition-colors"
+                      className="w-full h-9 rounded-xl bg-[#F8F7F6] hover:bg-gray-100 border border-orange-200 text-[#FF4B2B] text-[12px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 transition-colors"
                     >
                       <Mic className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>
@@ -900,18 +903,18 @@ export default function SettingsView({
                       </span>
                     </button>
                     {customSampleNote ? (
-                      <p className="text-[11px] text-[#34D399] leading-snug">
+                      <p className="text-[11px] text-emerald-600 leading-snug">
                         {customSampleNote}
                       </p>
                     ) : (
-                      <p className="text-[10.5px] text-[#94A39B] leading-snug">
+                      <p className="text-[10.5px] text-[#6B7280] leading-snug">
                         Optional — leave unrecorded to use standard impulse detection with your Sensitivity slider.
                       </p>
                     )}
                   </div>
 
                   {customError && (
-                    <p className="text-[11.5px] font-medium text-[#FCA5A5]">
+                    <p className="text-[11.5px] font-medium text-[#FF3B30]">
                       {customError}
                     </p>
                   )}
@@ -919,7 +922,7 @@ export default function SettingsView({
                   <button
                     type="button"
                     onClick={handleSaveCustomTrigger}
-                    className="w-full h-10 rounded-xl ping-btn-gold text-[13px] font-semibold"
+                    className="w-full h-10 rounded-xl ping-gradient text-white shadow-sm text-[13px] font-semibold"
                   >
                     Save Custom Trigger
                   </button>
@@ -932,7 +935,7 @@ export default function SettingsView({
                 <label htmlFor="settings-sensitivity" className="font-medium text-ink">
                   Sensitivity
                 </label>
-                <span className="text-[12px] font-semibold text-terracotta-clay tabular-nums">
+                <span className="text-[12px] font-semibold text-[#FF4B2B] tabular-nums">
                   {settings.threshold.toFixed(2)} ({thresholdToDb(settings.threshold)})
                 </span>
               </div>
@@ -947,7 +950,7 @@ export default function SettingsView({
                   update('threshold', parseFloat(e.target.value))
                 }
                 style={{
-                  background: `linear-gradient(to right, #E6D7C3 0%, #C85A3E ${Math.round(((settings.threshold - 0.1) / 0.8) * 100)}%, #275363 ${Math.round(((settings.threshold - 0.1) / 0.8) * 100)}%, #275363 100%)`,
+                  background: `linear-gradient(to right, #FF3B30 0%, #FF6B35 ${Math.round(((settings.threshold - 0.1) / 0.8) * 100)}%, #E5E7EB ${Math.round(((settings.threshold - 0.1) / 0.8) * 100)}%, #E5E7EB 100%)`,
                 }}
                 className="w-full ping-slider cursor-pointer"
               />
@@ -957,7 +960,7 @@ export default function SettingsView({
               <span className="text-[13px] font-medium text-ink">
                 Countdown duration
               </span>
-              <div className="inline-flex p-0.5 rounded-lg bg-surface border border-outline">
+              <div className="inline-flex p-0.5 rounded-lg bg-[#F8F7F6] border border-gray-200">
                 {([5, 10] as const).map((sec) => {
                   const active = settings.countdownSeconds === sec;
                   return (
@@ -966,7 +969,7 @@ export default function SettingsView({
                       type="button"
                       onClick={() => update('countdownSeconds', sec)}
                       className={`min-w-[44px] h-8 px-2.5 rounded-md text-[12px] font-semibold tabular-nums transition-colors ${
-                        active ? 'ping-btn-gold' : 'text-on-surface-variant hover:text-sand-beige'
+                        active ? 'ping-gradient text-white shadow-sm' : 'text-[#6B7280] hover:text-[#111827]'
                       }`}
                     >
                       {sec}s
@@ -983,7 +986,7 @@ export default function SettingsView({
           <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
             Alerts
           </h2>
-          <div className="safety-card rounded-2xl divide-y divide-border">
+          <div className="soft-card rounded-3xl divide-y divide-gray-100">
             <div className="px-3.5 py-3 flex items-center justify-between">
               <span className="text-[13.5px] font-medium text-ink">
                 Audible Alarm
@@ -1023,7 +1026,7 @@ export default function SettingsView({
                 value={settings.webhookUrl}
                 onChange={(e) => update('webhookUrl', e.target.value)}
                 placeholder="https://discord.com/api/webhooks/..."
-                className="w-full h-10 px-3 rounded-xl bg-surface border border-outline text-[12.5px] text-sand-beige placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                className="w-full h-10 px-3 rounded-xl bg-[#F8F7F6] border border-gray-200 text-[12.5px] text-[#111827] placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
               />
             </div>
           </div>
@@ -1034,11 +1037,11 @@ export default function SettingsView({
           <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
             Low-Battery Alert
           </h2>
-          <div className="safety-card rounded-2xl divide-y divide-border">
+          <div className="soft-card rounded-3xl divide-y divide-gray-100">
             <div className="px-3.5 py-3 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-[13.5px] font-medium text-ink inline-flex items-center gap-1.5">
-                  <BatteryLow className="w-4 h-4 text-terracotta-clay shrink-0" aria-hidden="true" />
+                  <BatteryLow className="w-4 h-4 text-[#FF4B2B] shrink-0" aria-hidden="true" />
                   <span>Auto-send last location</span>
                 </div>
                 <div className="text-[11.5px] text-ink-muted">
@@ -1061,7 +1064,7 @@ export default function SettingsView({
               <span className="text-[13px] font-medium text-ink">
                 Threshold
               </span>
-              <div className="inline-flex p-0.5 rounded-lg bg-surface border border-outline">
+              <div className="inline-flex p-0.5 rounded-lg bg-[#F8F7F6] border border-gray-200">
                 {([15, 10, 5] as LowBatteryThreshold[]).map((pct) => {
                   const active = lowBatterySettings.threshold === pct;
                   return (
@@ -1075,7 +1078,7 @@ export default function SettingsView({
                         })
                       }
                       className={`min-w-[44px] h-8 px-2.5 rounded-md text-[12px] font-semibold tabular-nums transition-colors ${
-                        active ? 'ping-btn-gold' : 'text-on-surface-variant hover:text-sand-beige'
+                        active ? 'ping-gradient text-white shadow-sm' : 'text-[#6B7280] hover:text-[#111827]'
                       }`}
                     >
                       {pct}%
@@ -1107,7 +1110,7 @@ export default function SettingsView({
           <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
             Security Lock
           </h2>
-          <div className="safety-card rounded-2xl divide-y divide-border">
+          <div className="soft-card rounded-3xl divide-y divide-gray-100">
             <div className="px-3.5 py-3 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-[13.5px] font-medium text-ink">
@@ -1133,8 +1136,8 @@ export default function SettingsView({
                   onClick={() => void handleEnableDeviceLock()}
                   className={`w-full h-11 px-3 rounded-xl text-[12.5px] font-semibold inline-flex items-center justify-center gap-2 transition-colors border ${
                     deviceRegistered && activeLockMode === 'device'
-                      ? 'bg-status-active-container border-olive-green text-sand-beige'
-                      : 'bg-surface border-outline text-sand-beige hover:border-sand-beige/45'
+                      ? 'bg-emerald-50 border-emerald-200 text-[#111827]'
+                      : 'bg-[#F8F7F6] border-gray-200 text-[#111827] hover:border-[#FF6B35]/50'
                   }`}
                 >
                   <Fingerprint className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1154,7 +1157,7 @@ export default function SettingsView({
                   Set 4-Digit Manual PIN
                 </span>
                 {pinConfigured && (
-                  <span className="text-[11px] font-semibold text-olive-green">
+                  <span className="text-[11px] font-semibold text-emerald-600">
                     PIN saved
                   </span>
                 )}
@@ -1170,12 +1173,12 @@ export default function SettingsView({
                   }
                   placeholder="4-digit PIN"
                   aria-label="4-digit manual PIN"
-                  className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-surface border border-outline text-[14px] tracking-[0.25em] text-sand-beige tabular-nums placeholder:tracking-normal placeholder:text-on-surface-variant/60 focus:border-sand-beige focus:outline-none"
+                  className="flex-1 min-w-0 h-10 px-3 rounded-xl bg-[#F8F7F6] border border-gray-200 text-[14px] tracking-[0.25em] text-[#111827] tabular-nums placeholder:tracking-normal placeholder:text-gray-400 focus:border-[#FF4B2B] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => void handleSavePin()}
-                  className="h-10 px-4 rounded-xl ping-btn-gold text-[13px] font-semibold shrink-0"
+                  className="h-10 px-4 rounded-xl ping-gradient text-white shadow-sm text-[13px] font-semibold shrink-0"
                 >
                   Save PIN
                 </button>
@@ -1204,8 +1207,8 @@ export default function SettingsView({
               <div
                 className={`px-3.5 py-2 text-[11.5px] font-medium ${
                   lockMessage.tone === 'ok'
-                    ? 'text-sand-beige bg-status-active-container'
-                    : 'text-on-error-container bg-error-container'
+                    ? 'text-[#111827] bg-emerald-50'
+                    : 'text-[#FF3B30] bg-rose-50'
                 }`}
               >
                 {lockMessage.text}
@@ -1219,7 +1222,7 @@ export default function SettingsView({
           <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
             Permissions
           </h2>
-          <div className="safety-card rounded-2xl divide-y divide-border">
+          <div className="soft-card rounded-3xl divide-y divide-gray-100">
             <div className="px-3.5 py-3 flex items-center justify-between">
               <span className="text-[13.5px] font-medium text-ink">
                 Microphone
@@ -1245,9 +1248,9 @@ export default function SettingsView({
           <button
             type="button"
             onClick={onSimulateTrigger}
-            className="mt-2 w-full h-11 rounded-xl ping-btn-dark text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+            className="mt-2 w-full h-11 rounded-xl bg-gray-100 hover:bg-gray-200 text-[#111827] border border-gray-200 text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
           >
-            <Zap className="w-4 h-4 text-terracotta-clay" aria-hidden="true" />
+            <Zap className="w-4 h-4 text-[#FF4B2B]" aria-hidden="true" />
             <span>Test SOS Trigger</span>
           </button>
         </section>

@@ -9,7 +9,7 @@ interface VisualizerProps {
   isListening: boolean;
 }
 
-const DISPLAY_BARS = 30;
+const DISPLAY_BARS = 32;
 
 export default function Visualizer({
   waveformRef,
@@ -32,7 +32,7 @@ export default function Visualizer({
       const rect = canvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const width = Math.max(120, Math.floor(rect.width));
-      const height = Math.max(40, Math.floor(rect.height));
+      const height = Math.max(36, Math.floor(rect.height));
 
       if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
         canvas.width = width * dpr;
@@ -60,21 +60,21 @@ export default function Visualizer({
         const value = isListening
           ? Math.min(1, peak)
           : 0.14 + 0.08 * Math.sin(i * 0.65);
-        const barH = Math.max(5, value * maxHalfHeight * 2);
+        const barH = Math.max(4, value * maxHalfHeight * 2);
         const x = i * (barWidth + gap);
         const y = midY - barH / 2;
         const crosses = isListening && value >= threshold;
 
         if (phase === 'countdown' || phase === 'sent') {
-          ctx.fillStyle = crosses ? '#EF4444' : 'rgba(239, 68, 68, 0.42)';
+          ctx.fillStyle = crosses ? '#FF3B30' : 'rgba(255, 59, 48, 0.35)';
         } else if (!isListening) {
-          ctx.fillStyle = 'rgba(184, 199, 189, 0.28)';
+          ctx.fillStyle = 'rgba(107, 114, 128, 0.22)';
         } else if (crosses) {
-          ctx.fillStyle = '#C85A3E';
+          ctx.fillStyle = '#FF3B30';
         } else if (spikeCount > 0) {
-          ctx.fillStyle = i % 3 === 0 ? '#E6D7C3' : '#C85A3E';
+          ctx.fillStyle = i % 2 === 0 ? '#FF6B35' : '#FF8E53';
         } else {
-          ctx.fillStyle = i % 4 === 0 ? '#E6D7C3' : i % 2 === 0 ? '#5A6B44' : '#8A9A6B';
+          ctx.fillStyle = i % 3 === 0 ? '#FF6B35' : 'rgba(255, 107, 53, 0.45)';
         }
 
         ctx.beginPath();
@@ -82,7 +82,7 @@ export default function Visualizer({
         ctx.fill();
       }
 
-      // Subtle dashed threshold line
+      // Dashed sensitivity threshold line
       const thresholdY = Math.max(
         4,
         Math.min(height - 4, midY - threshold * maxHalfHeight)
@@ -90,8 +90,8 @@ export default function Visualizer({
       ctx.save();
       ctx.setLineDash([4, 4]);
       ctx.strokeStyle = isListening
-        ? 'rgba(230, 215, 195, 0.52)'
-        : 'rgba(184, 199, 189, 0.24)';
+        ? 'rgba(255, 75, 43, 0.45)'
+        : 'rgba(107, 114, 128, 0.22)';
       ctx.lineWidth = 1.25;
       ctx.beginPath();
       ctx.moveTo(0, thresholdY);
@@ -107,7 +107,7 @@ export default function Visualizer({
   }, [isListening, phase, spikeCount, threshold, waveformRef]);
 
   return (
-    <div className="h-11 sm:h-12 w-full">
+    <div className="h-11 w-full">
       <canvas ref={canvasRef} className="w-full h-full block" />
     </div>
   );
