@@ -51,11 +51,14 @@ interface SettingsViewProps {
   contacts: EmergencyContact[];
   battery: BatterySnapshot;
   lowBatterySettings: LowBatterySettings;
+  bgProtectionEnabled: boolean;
   micStatus: MicStatus;
   geoStatus: GeoStatus;
   onChange: (next: PingSettings) => void;
   onContactsChange: (next: EmergencyContact[]) => void;
   onLowBatteryChange: (next: LowBatterySettings) => void;
+  onBgProtectionChange: (next: boolean) => void;
+  onOpenPermissions: () => void;
   onEditProfile: () => void;
   onSimulateTrigger: () => void;
 }
@@ -101,11 +104,14 @@ export default function SettingsView({
   contacts,
   battery,
   lowBatterySettings,
+  bgProtectionEnabled,
   micStatus,
   geoStatus,
   onChange,
   onContactsChange,
   onLowBatteryChange,
+  onBgProtectionChange,
+  onOpenPermissions,
   onEditProfile,
   onSimulateTrigger,
 }: SettingsViewProps) {
@@ -1522,12 +1528,27 @@ export default function SettingsView({
           </div>
         </section>
 
-        {/* Permissions & Test Trigger */}
+        {/* Permissions, Background Protection & Test Trigger */}
         <section className="flex flex-col gap-1.5 pb-2">
           <h2 className="text-[11px] font-bold uppercase tracking-[0.08em] text-ink-muted px-1">
-            Permissions
+            Background Protection &amp; Permissions
           </h2>
           <div className="soft-card rounded-3xl divide-y divide-gray-100">
+            <div className="px-4 py-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[13.5px] font-medium text-ink">
+                  Always-on Background Protection
+                </div>
+                <div className="text-[11px] text-ink-muted">
+                  Keeps Wake Lock &amp; Android Foreground Service active
+                </div>
+              </div>
+              <Toggle
+                checked={bgProtectionEnabled}
+                label="Always-on Background Protection"
+                onToggle={() => onBgProtectionChange(!bgProtectionEnabled)}
+              />
+            </div>
             <div className="px-3.5 py-3 flex items-center justify-between">
               <span className="text-[13.5px] font-medium text-ink">
                 Microphone
@@ -1547,6 +1568,18 @@ export default function SettingsView({
               >
                 {geoBadge.text}
               </span>
+            </div>
+            <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <span className="text-[11.5px] text-ink-muted">
+                Android tip: set Battery to Unrestricted
+              </span>
+              <button
+                type="button"
+                onClick={onOpenPermissions}
+                className="text-[12px] font-semibold text-[#FF4B2B] hover:opacity-80 shrink-0"
+              >
+                Review
+              </button>
             </div>
           </div>
 

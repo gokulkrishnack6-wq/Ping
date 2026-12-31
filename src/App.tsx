@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BatteryLow, Mic, MicOff, Square, User, X } from 'lucide-react';
 import ActivityView from './components/ActivityView';
+import BackgroundPermissionModal from './components/BackgroundPermissionModal';
 import BottomNav, { MainTab } from './components/BottomNav';
 import CountdownOverlay from './components/CountdownOverlay';
 import OnboardingScreen from './components/OnboardingScreen';
@@ -58,6 +59,15 @@ import {
   shouldShowOnboarding,
 } from './utils/storage';
 import {
+  isBgPermissionsOnboarded,
+  isNativeAndroidApp,
+  loadBackgroundProtectionEnabled,
+  saveBackgroundProtectionEnabled,
+  startNativeBackgroundService,
+  stopNativeBackgroundService,
+  subscribeNativeSosTrigger,
+} from './utils/nativeBackground';
+import {
   BatterySnapshot,
   getBatterySnapshot,
   hasSentLowBatteryAlert,
@@ -99,6 +109,12 @@ export default function App() {
   const [pinModalAction, setPinModalAction] = useState<
     'cancel-sos' | 'disarm' | null
   >(null);
+  const [showBgOnboarding, setShowBgOnboarding] = useState<boolean>(
+    () => !isBgPermissionsOnboarded()
+  );
+  const [bgProtectionEnabled, setBgProtectionEnabled] = useState<boolean>(() =>
+    loadBackgroundProtectionEnabled()
+  );
   const [showSecurityOnboarding, setShowSecurityOnboarding] = useState<boolean>(
     () => {
       try {
@@ -537,6 +553,27 @@ export default function App() {
     lowBatterySettings.threshold,
     settings,
   ]);
+
+  useEffect(() => {
+    return subscribeNativeSosTrigger((source) => {
+      startCountdown(source);
+    });
+  }, [startCountdown]);
+
+  useEffect(() => {
+    function handleResumeCheck() {
+      if (
+        document.visibilityState === 'visible' &&
+        phaseRef.current === 'armed' &&
+        bgProtectionEnabled
+      ) {
+        void wakeLock.requestWakeLock();
+      }
+    }
+    document.addEventListener('visibilitychange', handleResumeCheck);
+    return () =>
+      document.removeEventListener('visibilitychange', handleResumeCheck);
+  }, [bgProtectionEnabled, wakeLock]);
 
   useEffect(() => {
     return () => {
@@ -1064,24 +1101,30 @@ export default function App() {
                     </div>
 
                     <div className="text-center mt-2">
-                      <div className="inline-flex items-center gap-1.5 text-[13px] font-bold text-[#111827]">
+                      <button
+                        type="button"
+                        onClick={handleToggleArm}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F8F7F6] border border-black/[0.05] text-[12px] font-bold text-[#111827] hover:bg-gray-100 transition"
+                      >
                         <span
                           className={`w-2 h-2 rounded-full ${
-                            isArmed ? 'bg-emerald-500' : 'bg-gray-400'
+                            isArmed ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'
                           }`}
                         />
                         <span>
                           {audio.micStatus === 'requesting'
                             ? 'Requesting microphone...'
                             : isArmed
-                            ? 'Listening...'
-                            : 'Paused'}
+                            ? 'Background Protection Active'
+                            : 'Paused — tap to resume'}
                         </span>
-                      </div>
-                      <p className="text-[11.5px] text-[#6B7280] mt-0.5">
-                        {isArmed
-                          ? 'Mic is on · Tap orb to pause detection'
-                          : 'Tap orb to start hands-free listening'}
+                      </button>
+                      <p className="text-[11px] text-[#6B7280] mt-1 max-w-[260px] mx-auto leading-snug">
+                        {isNativeAndroidApp()
+                          ? 'Android Foreground Service protects you even when locked.'
+                          : isArmed
+                          ? 'Keep this tab open for active listening. Use the Android APK for locked-screen use.'
+                          : 'Tap orb to start hands-free listening.'}
                       </p>
                     </div>
                   </div>
@@ -1338,11 +1381,27 @@ export default function App() {
             contacts={contacts}
             battery={battery}
             lowBatterySettings={lowBatterySettings}
+            bgProtectionEnabled={bgProtectionEnabled}
             micStatus={audio.micStatus}
             geoStatus={geo.status}
             onChange={updateSettings}
             onContactsChange={updateContacts}
             onLowBatteryChange={updateLowBatterySettings}
+            onBgProtectionChange={(next) => {
+              setBgProtectionEnabled(next);
+              saveBackgroundProtectionEnabled(next);
+              if (next) {
+                void startNativeBackgroundService({
+                  threshold: settings.threshold,
+                  userName: settings.userName,
+                });
+                appendLog('Background protection enabled', 'emerald');
+              } else {
+                void stopNativeBackgroundService();
+                appendLog('Background protection paused', 'neutral');
+              }
+            }}
+            onOpenPermissions={() => setShowBgOnboarding(true)}
             onEditProfile={() => setEditingProfile(true)}
             onSimulateTrigger={handleSimulateTrigger}
           />
@@ -1411,6 +1470,36 @@ export default function App() {
           }}
         />
       )}
+
+      {/* First-Time Background Permission Onboarding Modal */}
+      {showBgOnboarding &&
+        setupStep === 'done' &&
+        !editingProfile &&
+        !showSecurityOnboarding && (
+          <BackgroundPermissionModal
+            onComplete={({ micGranted, geoGranted, notifGranted }) => {
+              setShowBgOnboarding(false);
+              saveBackgroundProtectionEnabled(true);
+              setBgProtectionEnabled(true);
+              appendLog(
+                `Permissions setup: Mic ${micGranted ? 'ON' : 'OFF'}, GPS ${
+                  geoGranted ? 'ON' : 'OFF'
+                }, Notif ${notifGranted ? 'ON' : 'OFF'}`,
+                micGranted ? 'emerald' : 'amber'
+              );
+              if (micGranted) {
+                void startNativeBackgroundService({
+                  threshold: settings.threshold,
+                  userName: settings.userName,
+                });
+              }
+            }}
+            onSkip={() => {
+              setShowBgOnboarding(false);
+              appendLog('Background permission setup skipped', 'neutral');
+            }}
+          />
+        )}
 
       {/* 4-Digit Manual PIN Lock Modal */}
       {pinModalAction && (
