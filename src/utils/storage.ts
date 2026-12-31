@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS: PingSettings = {
   onboardingCompleted: false,
   messageTemplate: 'The user may need immediate assistance.',
   pattern: '3-claps',
-  threshold: 0.35,
+  threshold: 0.5,
   countdownSeconds: 5,
   webhookUrl: '',
   alarmSoundEnabled: true,

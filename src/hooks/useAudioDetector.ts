@@ -61,8 +61,9 @@ interface SpeechRecognitionLike {
 
 type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
-const SOUND_DEBOUNCE_MS = 250;
-const SOUND_WINDOW_MS = 3500;
+const SOUND_DEBOUNCE_MS = 180;
+const SOUND_WINDOW_MS = 2500;
+const CLAP_DECAY_MAX_MS = 150;
 const SPEECH_MATCH_DEBOUNCE_MS = 400;
 const RESUME_COOLDOWN_MS = 450;
 const WAVEFORM_BARS = 56;
@@ -157,6 +158,14 @@ export function useAudioDetector({
   const triggerStatesRef = useRef<Map<string, TriggerRuntimeState>>(new Map());
   const resumeCooldownUntilRef = useRef(0);
   const noiseFloorRef = useRef(0.02);
+  const prevLevelRef = useRef(0);
+  const pendingSpikeRef = useRef<{
+    triggerId: string;
+    peak: number;
+    startedAt: number;
+    isPrimary: boolean;
+    trigger: ResolvedTrigger;
+  } | null>(null);
   const waveformRef = useRef<Float32Array>(new Float32Array(WAVEFORM_BARS));
   const pausedForAlertRef = useRef(false);
   const displayedCountRef = useRef(0);
@@ -650,6 +659,14 @@ export function useAudioDetector({
       analyserRef.current = analyser;
 
       const timeDomain = new Float32Array(analyser.fftSize);
+      const freqBins = new Uint8Array(analyser.frequencyBinCount);
+      const binHz = ctx.sampleRate / analyser.fftSize;
+      const lowEndBin = Math.max(1, Math.floor(500 / binHz));
+      const clapStartBin = Math.max(lowEndBin + 1, Math.floor(1000 / binHz));
+      const clapEndBin = Math.min(
+        freqBins.length - 1,
+        Math.ceil(4000 / binHz)
+      );
       isListeningRef.current = true;
       setIsListening(true);
       setMicStatus('listening');
@@ -661,6 +678,7 @@ export function useAudioDetector({
         if (!analyserRef.current) return;
 
         analyserRef.current.getFloatTimeDomainData(timeDomain);
+        analyserRef.current.getByteFrequencyData(freqBins);
 
         let maxAbs = 0;
         let sumSq = 0;
@@ -680,10 +698,28 @@ export function useAudioDetector({
         }
 
         const rms = Math.sqrt(sumSq / timeDomain.length);
-        const level = Math.min(1, Math.max(maxAbs, rms * 1.4));
+        const level = Math.min(1, Math.max(maxAbs, rms * 1.3));
+
+        // Compute low (<500 Hz) vs clap-band (1000–4000 Hz) FFT energy
+        let lowSum = 0;
+        for (let i = 0; i <= lowEndBin; i++) lowSum += freqBins[i];
+        const lowEnergy = lowSum / (lowEndBin + 1);
+
+        let clapSum = 0;
+        let clapCount = 0;
+        for (let i = clapStartBin; i <= clapEndBin; i++) {
+          clapSum += freqBins[i];
+          clapCount += 1;
+        }
+        const clapEnergy = clapCount > 0 ? clapSum / clapCount : 0;
+        const isHighFreqClap =
+          clapEnergy >= 95 && clapEnergy >= lowEnergy * 1.15;
+
+        const riseDelta = level - prevLevelRef.current;
+        prevLevelRef.current = level;
 
         // Gently track steady ambient noise floor
-        if (level < thresholdRef.current * 0.9) {
+        if (level < Math.max(0.45, thresholdRef.current) * 0.75) {
           noiseFloorRef.current = noiseFloorRef.current * 0.96 + rms * 0.04;
         }
 
@@ -699,17 +735,40 @@ export function useAudioDetector({
           !pausedForAlertRef.current &&
           now >= resumeCooldownUntilRef.current
         ) {
+          // Confirm pending spike decays quickly (< 150ms) to reject music, shouting, fans
+          const pending = pendingSpikeRef.current;
+          if (pending) {
+            const elapsed = now - pending.startedAt;
+            if (level <= pending.peak * 0.6) {
+              pendingSpikeRef.current = null;
+              const state = getRuntimeState(pending.triggerId);
+              const fired = registerMatchForTrigger(
+                pending.trigger,
+                state,
+                pending.peak,
+                now,
+                pending.isPrimary
+              );
+              triggerHaptic(55);
+              if (fired) {
+                rafIdRef.current = requestAnimationFrame(tick);
+                return;
+              }
+            } else if (elapsed > CLAP_DECAY_MAX_MS) {
+              // Continuous sound — reject as non-clap
+              pendingSpikeRef.current = null;
+            }
+          }
+
           const soundList = getArmedTriggerList().filter(
             (t) => t.mode === 'impulse' || t.mode === 'sustained'
           );
           const primaryId = activeTriggerRef.current?.id || soundList[0]?.id;
 
-          let spikedThisFrame = false;
-
           for (const trig of soundList) {
             const state = getRuntimeState(trig.id);
             const isPrimary = trig.id === primaryId;
-            const windowMs = Math.max(SOUND_WINDOW_MS, trig.windowMs);
+            const windowMs = Math.min(SOUND_WINDOW_MS, trig.windowMs || SOUND_WINDOW_MS);
 
             if (
               state.timestamps.length > 0 &&
@@ -723,39 +782,35 @@ export function useAudioDetector({
               }
             }
 
-            // Connect to the user's Sensitivity slider and also catch sharp laptop-mic transients.
+            // Strict clap-only threshold: loud spike well above ambient noise floor
             const baseThreshold =
               typeof trig.thresholdOverride === 'number'
                 ? trig.thresholdOverride
                 : thresholdRef.current;
-            const effectiveThreshold = Math.min(
+            const strictThreshold = Math.min(
               0.92,
-              Math.max(baseThreshold, noiseFloorRef.current * 1.45)
+              Math.max(baseThreshold, 0.45, noiseFloorRef.current * 3.0)
             );
-            const isSharpLaptopTransient =
-              level >= 0.14 &&
-              level >= Math.max(0.14, noiseFloorRef.current * 3.8) &&
-              baseThreshold <= 0.45;
-            const debounceMs = trig.debounceMs || SOUND_DEBOUNCE_MS;
+            const debounceMs = Math.max(SOUND_DEBOUNCE_MS, trig.debounceMs || SOUND_DEBOUNCE_MS);
+            const isAbruptRise = riseDelta >= 0.14 || level >= strictThreshold * 1.15;
 
             if (
-              (level >= effectiveThreshold || isSharpLaptopTransient) &&
+              !pendingSpikeRef.current &&
+              level >= strictThreshold &&
+              isHighFreqClap &&
+              isAbruptRise &&
               now - state.lastSpikeTime >= debounceMs
             ) {
-              spikedThisFrame = true;
-              const fired = registerMatchForTrigger(
-                trig,
-                state,
-                level,
-                now,
-                isPrimary
-              );
-              if (fired) break;
+              // Begin short-decay verification (<150ms)
+              pendingSpikeRef.current = {
+                triggerId: trig.id,
+                peak: level,
+                startedAt: now,
+                isPrimary,
+                trigger: trig,
+              };
+              break;
             }
-          }
-
-          if (spikedThisFrame) {
-            triggerHaptic(55);
           }
         }
 

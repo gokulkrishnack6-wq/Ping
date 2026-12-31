@@ -57,7 +57,7 @@ class PingForegroundService : Service() {
     @Volatile private var shouldListen = false
 
     private var apiUrl = "https://ping-delta-nine-96.vercel.app/api/sos"
-    private var threshold = 0.35
+    private var threshold = 0.55
     private var userName = "Ping User"
 
     private val spikeTimestamps = ArrayDeque<Long>()
@@ -76,7 +76,7 @@ class PingForegroundService : Service() {
         intent?.getStringExtra(EXTRA_API_URL)?.takeIf { it.isNotBlank() }?.let { apiUrl = it }
         intent?.getStringExtra(EXTRA_USER_NAME)?.takeIf { it.isNotBlank() }?.let { userName = it }
         if (intent?.hasExtra(EXTRA_THRESHOLD) == true) {
-            threshold = intent.getDoubleExtra(EXTRA_THRESHOLD, 0.35).coerceIn(0.1, 0.9)
+            threshold = intent.getDoubleExtra(EXTRA_THRESHOLD, 0.55).coerceIn(0.45, 0.90)
         }
 
         setEnabledPref(true)
@@ -136,14 +136,26 @@ class PingForegroundService : Service() {
                     if (read <= 0) continue
 
                     var maxAbs = 0
+                    var zeroCrossings = 0
+                    var prevSample = buffer[0].toInt()
                     for (i in 0 until read) {
-                        val v = abs(buffer[i].toInt())
+                        val s = buffer[i].toInt()
+                        val v = abs(s)
                         if (v > maxAbs) maxAbs = v
+                        if ((s >= 0 && prevSample < 0) || (s < 0 && prevSample >= 0)) {
+                            zeroCrossings += 1
+                        }
+                        prevSample = s
                     }
                     val normalizedPeak = maxAbs / 32768.0
+                    val zeroCrossingRate = zeroCrossings.toDouble() / read.toDouble()
                     val now = System.currentTimeMillis()
 
-                    if (normalizedPeak >= threshold && now - lastSpikeAt >= 250L) {
+                    // Strict clap filter: high peak + high zero-crossing rate (rejects low-freq rumble/speech)
+                    val isSharpHighFreqClap =
+                        normalizedPeak >= threshold && zeroCrossingRate >= 0.08
+
+                    if (isSharpHighFreqClap && now - lastSpikeAt >= 180L) {
                         lastSpikeAt = now
                         spikeTimestamps.addLast(now)
                         while (spikeTimestamps.isNotEmpty() && now - spikeTimestamps.first() > 2500L) {
