@@ -609,13 +609,23 @@ export function useAudioDetector({
     setMicStatus('requesting');
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: false,
-          noiseSuppression: false,
-          autoGainControl: false,
-        },
-      });
+      // Disable filters that swallow sharp claps on laptop mics; fall back cleanly if rejected.
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          },
+        });
+      } catch (constraintErr) {
+        const name = constraintErr instanceof Error ? constraintErr.name : '';
+        if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+          throw constraintErr;
+        }
+        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      }
       streamRef.current = stream;
 
       const AudioCtx =
@@ -713,19 +723,23 @@ export function useAudioDetector({
               }
             }
 
-            // Connect directly to the user's Sensitivity slider (with gentle noise floor guard)
+            // Connect to the user's Sensitivity slider and also catch sharp laptop-mic transients.
             const baseThreshold =
               typeof trig.thresholdOverride === 'number'
                 ? trig.thresholdOverride
                 : thresholdRef.current;
             const effectiveThreshold = Math.min(
-              0.95,
-              Math.max(baseThreshold, noiseFloorRef.current * 1.6)
+              0.92,
+              Math.max(baseThreshold, noiseFloorRef.current * 1.45)
             );
+            const isSharpLaptopTransient =
+              level >= 0.14 &&
+              level >= Math.max(0.14, noiseFloorRef.current * 3.8) &&
+              baseThreshold <= 0.45;
             const debounceMs = trig.debounceMs || SOUND_DEBOUNCE_MS;
 
             if (
-              level >= effectiveThreshold &&
+              (level >= effectiveThreshold || isSharpLaptopTransient) &&
               now - state.lastSpikeTime >= debounceMs
             ) {
               spikedThisFrame = true;
@@ -774,6 +788,31 @@ export function useAudioDetector({
     updateDisplayedCount,
     updateSpeechCount,
   ]);
+
+  // Auto-resume suspended AudioContext on user gesture / tab focus (common on laptops & mobile)
+  useEffect(() => {
+    const resumeIfSuspended = () => {
+      const ctx = audioCtxRef.current;
+      if (isListeningRef.current && ctx && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') resumeIfSuspended();
+    };
+    window.addEventListener('pointerdown', resumeIfSuspended, { passive: true });
+    window.addEventListener('touchstart', resumeIfSuspended, { passive: true });
+    window.addEventListener('keydown', resumeIfSuspended, { passive: true });
+    window.addEventListener('focus', resumeIfSuspended);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pointerdown', resumeIfSuspended);
+      window.removeEventListener('touchstart', resumeIfSuspended);
+      window.removeEventListener('keydown', resumeIfSuspended);
+      window.removeEventListener('focus', resumeIfSuspended);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     return () => {

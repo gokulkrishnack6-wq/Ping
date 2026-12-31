@@ -560,20 +560,84 @@ export default function App() {
     });
   }, [startCountdown]);
 
+  // Stay armed: auto-start & auto-resume mic listener on load/foreground/first gesture
+  const autoArmTriedRef = useRef(false);
   useEffect(() => {
-    function handleResumeCheck() {
-      if (
-        document.visibilityState === 'visible' &&
-        phaseRef.current === 'armed' &&
-        bgProtectionEnabled
-      ) {
-        void wakeLock.requestWakeLock();
-      }
+    if (
+      setupStep !== 'done' ||
+      editingProfile ||
+      showBgOnboarding ||
+      showSecurityOnboarding ||
+      !bgProtectionEnabled
+    ) {
+      return;
     }
+
+    let cancelled = false;
+    let gestureAttached = false;
+
+    const tryAutoArm = async () => {
+      if (cancelled || phaseRef.current === 'countdown' || phaseRef.current === 'sent') {
+        return;
+      }
+      if (audio.isListening && phaseRef.current === 'armed') {
+        void wakeLock.requestWakeLock();
+        return;
+      }
+      const ok = await audio.start();
+      if (!cancelled && ok) {
+        setPhase('armed');
+        void wakeLock.requestWakeLock();
+        geo.requestOnce();
+      } else if (!cancelled && !gestureAttached) {
+        // Browser blocked autoplay without a user gesture — arm silently on first tap/key
+        gestureAttached = true;
+        const onFirstGesture = () => {
+          cleanupGesture();
+          if (bgProtectionEnabled && phaseRef.current === 'idle') {
+            void tryAutoArm();
+          }
+        };
+        const cleanupGesture = () => {
+          gestureAttached = false;
+          window.removeEventListener('pointerdown', onFirstGesture);
+          window.removeEventListener('touchstart', onFirstGesture);
+          window.removeEventListener('keydown', onFirstGesture);
+        };
+        window.addEventListener('pointerdown', onFirstGesture, { passive: true, once: true });
+        window.addEventListener('touchstart', onFirstGesture, { passive: true, once: true });
+        window.addEventListener('keydown', onFirstGesture, { passive: true, once: true });
+      }
+    };
+
+    if (!autoArmTriedRef.current) {
+      autoArmTriedRef.current = true;
+      void tryAutoArm();
+    }
+
+    const handleResumeCheck = () => {
+      if (document.visibilityState === 'visible' && bgProtectionEnabled) {
+        void tryAutoArm();
+      }
+    };
+
     document.addEventListener('visibilitychange', handleResumeCheck);
-    return () =>
+    window.addEventListener('focus', handleResumeCheck);
+    return () => {
+      cancelled = true;
       document.removeEventListener('visibilitychange', handleResumeCheck);
-  }, [bgProtectionEnabled, wakeLock]);
+      window.removeEventListener('focus', handleResumeCheck);
+    };
+  }, [
+    audio,
+    bgProtectionEnabled,
+    editingProfile,
+    geo,
+    setupStep,
+    showBgOnboarding,
+    showSecurityOnboarding,
+    wakeLock,
+  ]);
 
   useEffect(() => {
     return () => {
@@ -587,6 +651,9 @@ export default function App() {
     audio.stop();
     await wakeLock.releaseWakeLock();
     setPhase('idle');
+    setBgProtectionEnabled(false);
+    saveBackgroundProtectionEnabled(false);
+    void stopNativeBackgroundService();
     setPinModalAction(null);
     appendLog('Monitoring deactivated', 'neutral');
   }, [appendLog, audio, wakeLock]);
@@ -650,9 +717,15 @@ export default function App() {
 
     const ok = await audio.start();
     if (ok) {
+      setBgProtectionEnabled(true);
+      saveBackgroundProtectionEnabled(true);
       const wl = await wakeLock.requestWakeLock();
       geo.requestOnce();
       setPhase('armed');
+      void startNativeBackgroundService({
+        threshold: settings.threshold,
+        userName: settings.userName,
+      });
       appendLog(
         wl ? 'Monitoring activated (awake)' : 'Monitoring activated',
         'emerald'
@@ -1100,7 +1173,7 @@ export default function App() {
                       </div>
                     </div>
 
-                    <div className="text-center mt-2">
+                    <div className="text-center mt-2 w-full max-w-[260px] flex flex-col items-center gap-1.5">
                       <button
                         type="button"
                         onClick={handleToggleArm}
@@ -1108,7 +1181,11 @@ export default function App() {
                       >
                         <span
                           className={`w-2 h-2 rounded-full ${
-                            isArmed ? 'bg-emerald-500 animate-pulse' : 'bg-gray-400'
+                            isArmed
+                              ? 'bg-emerald-500 animate-pulse'
+                              : bgProtectionEnabled
+                              ? 'bg-amber-400 animate-pulse'
+                              : 'bg-gray-400'
                           }`}
                         />
                         <span>
@@ -1116,15 +1193,32 @@ export default function App() {
                             ? 'Requesting microphone...'
                             : isArmed
                             ? 'Background Protection Active'
-                            : 'Paused — tap to resume'}
+                            : bgProtectionEnabled
+                            ? 'Re-arming mic… tap anywhere'
+                            : 'Paused — tap to start'}
                         </span>
                       </button>
-                      <p className="text-[11px] text-[#6B7280] mt-1 max-w-[260px] mx-auto leading-snug">
+
+                      {/* Subtle live mic-level meter to confirm laptop/mobile mic input */}
+                      <div
+                        className="w-36 h-1.5 rounded-full bg-gray-200/80 overflow-hidden"
+                        aria-hidden="true"
+                        title="Live microphone input level"
+                      >
+                        <div
+                          className="h-full rounded-full ping-gradient transition-all duration-75"
+                          style={{
+                            width: isArmed
+                              ? `${Math.min(100, Math.round(audio.peakLevel * 100))}%`
+                              : '0%',
+                          }}
+                        />
+                      </div>
+
+                      <p className="text-[11px] text-[#6B7280] leading-snug">
                         {isNativeAndroidApp()
                           ? 'Android Foreground Service protects you even when locked.'
-                          : isArmed
-                          ? 'Keep this tab open for active listening. Use the Android APK for locked-screen use.'
-                          : 'Tap orb to start hands-free listening.'}
+                          : 'Browsers pause mic when closed — install the Ping Android APK (PingForegroundService) for true closed-app listening.'}
                       </p>
                     </div>
                   </div>
