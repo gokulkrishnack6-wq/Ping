@@ -75,10 +75,10 @@ export const BUILT_IN_TRIGGERS: TriggerPreset[] = [
     subtitle: '3 sharp claps to trigger SOS',
     unitLabel: 'CLAP',
     requiredSpikes: 3,
-    windowMs: 2200,
-    debounceMs: 240,
-    minIntervalMs: 180,
-    maxIntervalMs: 1100,
+    windowMs: 3500,
+    debounceMs: 250,
+    minIntervalMs: 250,
+    maxIntervalMs: 3500,
     mode: 'impulse',
     legacyPattern: '3-claps',
   },
@@ -88,10 +88,10 @@ export const BUILT_IN_TRIGGERS: TriggerPreset[] = [
     subtitle: '3 finger snaps to trigger SOS',
     unitLabel: 'SNAP',
     requiredSpikes: 3,
-    windowMs: 2100,
-    debounceMs: 190,
-    minIntervalMs: 160,
-    maxIntervalMs: 1000,
+    windowMs: 3500,
+    debounceMs: 250,
+    minIntervalMs: 250,
+    maxIntervalMs: 3500,
     mode: 'impulse',
     legacyPattern: '3-claps',
   },
@@ -101,10 +101,10 @@ export const BUILT_IN_TRIGGERS: TriggerPreset[] = [
     subtitle: '3 rapid coughs to trigger SOS',
     unitLabel: 'COUGH',
     requiredSpikes: 3,
-    windowMs: 2800,
-    debounceMs: 300,
+    windowMs: 3500,
+    debounceMs: 250,
     minIntervalMs: 250,
-    maxIntervalMs: 1350,
+    maxIntervalMs: 3500,
     mode: 'impulse',
     legacyPattern: 'cough-test',
   },
@@ -114,10 +114,10 @@ export const BUILT_IN_TRIGGERS: TriggerPreset[] = [
     subtitle: '3 table / phone taps to trigger SOS',
     unitLabel: 'TAP',
     requiredSpikes: 3,
-    windowMs: 1900,
-    debounceMs: 170,
-    minIntervalMs: 140,
-    maxIntervalMs: 900,
+    windowMs: 3500,
+    debounceMs: 250,
+    minIntervalMs: 250,
+    maxIntervalMs: 3500,
     mode: 'impulse',
     legacyPattern: '3-claps',
   },
@@ -127,12 +127,11 @@ export const BUILT_IN_TRIGGERS: TriggerPreset[] = [
     subtitle: '2 quick whistles to trigger SOS',
     unitLabel: 'WHISTLE',
     requiredSpikes: 2,
-    windowMs: 2600,
-    debounceMs: 280,
-    minIntervalMs: 260,
-    maxIntervalMs: 1800,
-    mode: 'sustained',
-    sustainedMs: 240,
+    windowMs: 3500,
+    debounceMs: 250,
+    minIntervalMs: 250,
+    maxIntervalMs: 3500,
+    mode: 'impulse',
     legacyPattern: '2-claps',
   },
   {
@@ -141,10 +140,10 @@ export const BUILT_IN_TRIGGERS: TriggerPreset[] = [
     subtitle: 'Tap monitoring area 3× rapidly to trigger SOS',
     unitLabel: 'TAP',
     requiredSpikes: 3,
-    windowMs: 2200,
+    windowMs: 3500,
     debounceMs: 100,
     minIntervalMs: 100,
-    maxIntervalMs: 1100,
+    maxIntervalMs: 3500,
     mode: 'tap',
     legacyPattern: '3-claps',
   },
@@ -174,14 +173,14 @@ export interface ResolvedTrigger {
 
 export function getTriggerMethodLabel(
   trigger: Pick<ResolvedTrigger, 'mode' | 'triggerType'>
-): 'Spoken Word Phrase' | 'Saved Sound Sample' | 'Screen Tap Pattern' {
+): 'Spoken Word' | 'Sound' | 'Screen Tap' {
   if (trigger.mode === 'phrase' || trigger.triggerType === 'phrase') {
-    return 'Spoken Word Phrase';
+    return 'Spoken Word';
   }
   if (trigger.mode === 'tap' || trigger.triggerType === 'tap') {
-    return 'Screen Tap Pattern';
+    return 'Screen Tap';
   }
-  return 'Saved Sound Sample';
+  return 'Sound';
 }
 
 export function hasValidFingerprint(fp?: number[] | null): boolean {
@@ -202,19 +201,11 @@ export function hasValidPhrase(phrase?: string | null): boolean {
 export function isCustomTriggerRegistered(
   custom: CustomTriggerConfig
 ): boolean {
-  if (custom.triggerType === 'tap') {
-    return true;
-  }
   if (custom.triggerType === 'phrase') {
     return hasValidPhrase(custom.phrase);
   }
-  if (custom.triggerType === 'sound') {
-    return hasValidFingerprint(custom.spectralFingerprint);
-  }
-  return (
-    hasValidPhrase(custom.phrase) ||
-    hasValidFingerprint(custom.spectralFingerprint)
-  );
+  // Sound triggers and Screen Tap triggers work immediately without requiring a recorded sample.
+  return true;
 }
 
 function customToResolved(custom: CustomTriggerConfig): ResolvedTrigger {
@@ -276,38 +267,28 @@ function customToResolved(custom: CustomTriggerConfig): ResolvedTrigger {
     };
   }
 
-  // Recorded sound sample trigger with optional peak timing calibration
-  const avgInterval =
-    typeof custom.sampleAvgIntervalMs === 'number' &&
-    Number.isFinite(custom.sampleAvgIntervalMs) &&
-    custom.sampleAvgIntervalMs > 120
-      ? custom.sampleAvgIntervalMs
-      : null;
-  const maxIntervalMs = avgInterval
-    ? Math.min(2000, Math.max(900, Math.round(avgInterval * 2.1)))
-    : 1200;
+  // Custom sound trigger — works immediately with Sensitivity slider (or optional calibrated threshold)
+  const windowMs = Math.max(3500, count * 1100);
 
   return {
     id: custom.id,
     label: custom.name,
-    subtitle: registered
-      ? `${custom.name} (${count}× saved sample) to trigger SOS`
-      : `${custom.name} — record a sound sample before arming`,
-    unitLabel: 'MATCH',
+    subtitle: `${custom.name} (${count}×) to trigger SOS`,
+    unitLabel: 'SOUND',
     requiredSpikes: count,
-    windowMs: Math.max(2200, count * Math.min(1200, maxIntervalMs)),
-    debounceMs: 220,
-    minIntervalMs: 160,
-    maxIntervalMs,
+    windowMs,
+    debounceMs: 250,
+    minIntervalMs: 250,
+    maxIntervalMs: windowMs,
     mode: 'impulse',
     thresholdOverride: custom.calibratedThreshold ?? null,
     spectralFingerprint: hasValidFingerprint(custom.spectralFingerprint)
       ? custom.spectralFingerprint!
       : null,
-    sampleAvgIntervalMs: avgInterval,
+    sampleAvgIntervalMs: custom.sampleAvgIntervalMs ?? null,
     phrase: null,
     triggerType: 'sound',
-    registered,
+    registered: true,
     legacyPattern: count === 2 ? '2-claps' : '3-claps',
     isCustom: true,
   };
@@ -582,11 +563,25 @@ export function scorePresetSpectrum(
 }
 
 /**
+ * Expands a single token to include common speech-to-text variants.
+ * E.g. "mom" matches "mom", "mum", "ma'am", "maam" — never "dad" or "mama".
+ */
+function tokenMatchesTarget(spokenToken: string, targetToken: string): boolean {
+  if (spokenToken === targetToken) return true;
+  if (targetToken === 'mom') {
+    return spokenToken === 'mum' || spokenToken === 'maam';
+  }
+  return false;
+}
+
+/**
  * Splits text into lowercase alphanumeric tokens, stripping all punctuation.
+ * Handles apostrophes like "ma'am" -> "maam" cleanly.
  */
 export function tokenizeSpeech(text: string): string[] {
   const cleaned = text
     .toLowerCase()
+    .replace(/ma['’]am/g, 'maam')
     .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
     .trim();
   if (!cleaned) return [];
@@ -594,8 +589,9 @@ export function tokenizeSpeech(text: string): string[] {
 }
 
 /**
- * Counts exact token (or exact token-sequence) matches of `targetPhrase` inside `transcript`.
- * E.g. "mom" matches "mom" only — never "dad", "mama", "moment", or background speech.
+ * Counts exact word-token (or exact phrase-sequence) matches of `targetPhrase`
+ * inside `transcript` (with common STT variants for "mom": "mum", "ma'am").
+ * Unrelated words like "dad" never increment the counter.
  */
 export function countPhraseOccurrences(
   transcript: string,
@@ -610,14 +606,14 @@ export function countPhraseOccurrences(
   for (let i = 0; i <= tokens.length - targetLen; i++) {
     let matched = true;
     for (let j = 0; j < targetLen; j++) {
-      if (tokens[i + j] !== targetTokens[j]) {
+      if (!tokenMatchesTarget(tokens[i + j], targetTokens[j])) {
         matched = false;
         break;
       }
     }
     if (matched) {
       count += 1;
-      i += targetLen - 1; // Non-overlapping exact sequence count
+      i += targetLen - 1;
     }
   }
   return count;

@@ -7,7 +7,6 @@ import {
   Lock,
   Pencil,
   Plus,
-  ShieldCheck,
   Square,
   Trash2,
   Zap,
@@ -18,7 +17,6 @@ import {
   CustomTriggerType,
   EmergencyContact,
   GeoStatus,
-  MatchStrictness,
   MicStatus,
   PingSettings,
 } from '../types';
@@ -31,14 +29,12 @@ import { normalizePhone } from '../utils/dispatch';
 import {
   BUILT_IN_TRIGGERS,
   createSoundSampleRecorder,
-  getStrictnessConfig,
   getTriggerMethodLabel,
   hasValidFingerprint,
   isCustomTriggerRegistered,
   isSpeechRecognitionSupported,
   resolveTriggerById,
   SoundSampleRecorder,
-  STRICTNESS_PROFILES,
 } from '../utils/triggers';
 import {
   getLockMode,
@@ -139,8 +135,12 @@ export default function SettingsView({
   const [customError, setCustomError] = useState('');
   const [customSampleNote, setCustomSampleNote] = useState('');
   const speechSupported = isSpeechRecognitionSupported();
-  const matchStrictness: MatchStrictness = settings.matchStrictness || 'high';
-  const strictCfg = getStrictnessConfig(matchStrictness);
+  const activeResolvedTrigger = resolveTriggerById(
+    settings.activeTriggerId,
+    settings.customTriggers || [],
+    settings.pattern
+  );
+  const activeModeLabel = getTriggerMethodLabel(activeResolvedTrigger);
 
   useEffect(() => {
     return () => {
@@ -331,13 +331,19 @@ export default function SettingsView({
     const resolved = resolveTriggerById(id, customTriggers, settings.pattern);
     if (!resolved.registered) {
       setCustomError(
-        `"${resolved.label}" needs a Saved Sound Sample or Spoken Word Phrase before it can be armed.`
+        `"${resolved.label}" needs a Spoken Word phrase before it can be enabled.`
       );
       return;
     }
-    const nextEnabled = enabledTriggerIds.includes(id)
-      ? enabledTriggerIds
-      : [id, ...enabledTriggerIds.filter((tid) => tid !== id)];
+    // Keep only triggers of the selected mode active to guarantee zero cross-triggering
+    const sameModeExisting = enabledTriggerIds.filter((tid) => {
+      const item = resolveTriggerById(tid, customTriggers, settings.pattern);
+      return item.registered && item.mode === resolved.mode;
+    });
+    const nextEnabled = sameModeExisting.includes(id)
+      ? sameModeExisting
+      : [id, ...sameModeExisting];
+    setCustomError('');
     onChange({
       ...settings,
       activeTriggerId: id,
@@ -351,7 +357,7 @@ export default function SettingsView({
     const isEnabled = enabledTriggerIds.includes(id);
     if (!isEnabled && !resolvedCheck.registered) {
       setCustomError(
-        `"${resolvedCheck.label}" needs a Saved Sound Sample or Spoken Word Phrase before enabling.`
+        `"${resolvedCheck.label}" needs a Spoken Word phrase before enabling.`
       );
       return;
     }
@@ -360,11 +366,15 @@ export default function SettingsView({
     }
     const nextEnabled = isEnabled
       ? enabledTriggerIds.filter((tid) => tid !== id)
-      : [...enabledTriggerIds, id];
+      : [...enabledTriggerIds.filter((tid) => {
+          const item = resolveTriggerById(tid, customTriggers, settings.pattern);
+          return item.registered && item.mode === resolvedCheck.mode;
+        }), id];
     const nextActive = nextEnabled.includes(activeTriggerId)
       ? activeTriggerId
       : nextEnabled[0];
     const resolved = resolveTriggerById(nextActive, customTriggers, settings.pattern);
+    setCustomError('');
     onChange({
       ...settings,
       activeTriggerId: nextActive,
@@ -451,14 +461,7 @@ export default function SettingsView({
       }
       if (!speechSupported) {
         setCustomError(
-          'Web Speech API is not supported in this browser. Switch to Chrome/Edge or use a Sound Sample / Screen Tap Pattern.'
-        );
-        return;
-      }
-    } else if (customType === 'sound') {
-      if (!hasValidFingerprint(customFingerprint)) {
-        setCustomError(
-          'Tap Start Recording, perform your exact sound, then tap Stop Recording to save a Sound Sample before saving.'
+          'Web Speech API is not supported in this browser. Switch to Chrome/Edge or use a Sound or Screen Tap trigger.'
         );
         return;
       }
@@ -486,12 +489,11 @@ export default function SettingsView({
           : null,
     };
     const nextCustom = [...customTriggers, newTrigger];
-    const nextEnabled = [...new Set([newTrigger.id, ...enabledTriggerIds])];
     onChange({
       ...settings,
       customTriggers: nextCustom,
       activeTriggerId: newTrigger.id,
-      enabledTriggerIds: nextEnabled,
+      enabledTriggerIds: [newTrigger.id],
       pattern: finalRepeat === 2 ? '2-claps' : '3-claps',
     });
     setCustomName('');
@@ -820,15 +822,9 @@ export default function SettingsView({
                 <span className="text-[13px] font-medium text-sand-beige">
                   Alert Trigger
                 </span>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-status-active-container border border-olive-green/60 text-[10px] font-semibold text-sand-beige">
-                    <ShieldCheck className="w-3 h-3 text-[#34D399]" aria-hidden="true" />
-                    Strict match required
-                  </span>
-                  <span className="text-[11px] font-semibold text-on-surface-variant tabular-nums">
-                    {enabledTriggerIds.length} active
-                  </span>
-                </div>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-status-active-container border border-olive-green/70 text-[10.5px] font-semibold text-sand-beige">
+                  Active: {activeModeLabel}
+                </span>
               </div>
 
               <div className="flex flex-col gap-1.5" role="radiogroup" aria-label="Alert trigger">
@@ -886,9 +882,7 @@ export default function SettingsView({
                             {preset.requiredSpikes}×{' '}
                             {preset.mode === 'tap'
                               ? 'silent screen taps'
-                              : preset.mode === 'sustained'
-                              ? 'sustained tone'
-                              : 'sound sample match'}
+                              : 'sound peaks within 3.5s'}
                           </span>
                         </span>
                       </button>
@@ -982,14 +976,16 @@ export default function SettingsView({
                             }`}
                           >
                             {!isRegistered
-                              ? isPhrase
-                                ? 'Needs spoken word phrase — not armed'
-                                : 'Needs Saved Sound Sample — not armed'
+                              ? 'Enter spoken word phrase to enable'
                               : isTap
                               ? `${custom.repeatCount}× silent screen taps`
                               : isPhrase
                               ? `${custom.repeatCount}× say "${custom.phrase}"`
-                              : `${custom.repeatCount}× saved sample match ≥ ${Math.round(strictCfg.cosineThreshold * 100)}%`}
+                              : `${custom.repeatCount}× sound trigger${
+                                  typeof custom.calibratedThreshold === 'number'
+                                    ? ` · calibrated ${custom.calibratedThreshold.toFixed(2)}`
+                                    : ''
+                                }`}
                           </span>
                         </span>
                       </button>
@@ -1159,18 +1155,18 @@ export default function SettingsView({
                   {customType === 'sound' && (
                     <div className="flex flex-col gap-2">
                       {!recordingSample ? (
-                        <button
-                          type="button"
-                          onClick={() => void handleStartRecording()}
-                          className="w-full h-10 rounded-xl bg-[#182923] hover:bg-[#1e332c] border border-[#C4A468]/45 text-[#E5C787] text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-                        >
-                          <Mic className="w-4 h-4" aria-hidden="true" />
-                          <span>
-                            {customFingerprint !== null
-                              ? 'Start Recording (Replace Sample)'
-                              : 'Start Recording'}
-                          </span>
-                        </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleStartRecording()}
+                        className="w-full h-10 rounded-xl bg-[#182923] hover:bg-[#1e332c] border border-[#C4A468]/45 text-[#E5C787] text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <Mic className="w-4 h-4" aria-hidden="true" />
+                        <span>
+                          {customFingerprint !== null
+                            ? 'Re-record Calibration Sample (Optional)'
+                            : 'Start Recording (Optional)'}
+                        </span>
+                      </button>
                       ) : (
                         <div className="flex flex-col gap-2">
                           <div className="rounded-lg bg-error-container/70 border border-error/50 px-3 py-2 flex items-center justify-between gap-2">
@@ -1207,7 +1203,7 @@ export default function SettingsView({
                         </p>
                       ) : !recordingSample ? (
                         <p className="text-[10.5px] text-[#94A39B] leading-snug">
-                          Tap Start Recording, perform all repeats of your exact sound, then tap Stop Recording when finished. Saved locally as a Saved Sound Sample.
+                          Optional — skip recording to use the Sensitivity slider directly, or tap Start/Stop Recording to calibrate threshold.
                         </p>
                       ) : null}
                     </div>
@@ -1234,48 +1230,6 @@ export default function SettingsView({
                   </button>
                 </div>
               )}
-            </div>
-
-            <div className="p-3.5 flex flex-col gap-2">
-              <div className="flex items-center justify-between text-[13px]">
-                <span className="font-medium text-ink">
-                  Match Strictness
-                </span>
-                <span className="text-[11.5px] font-semibold text-sand-beige tabular-nums">
-                  cos ≥ {strictCfg.cosineThreshold.toFixed(2)} · speech ≥{' '}
-                  {Math.round(strictCfg.speechMinConfidence * 100)}%
-                </span>
-              </div>
-              <div
-                className="grid grid-cols-3 gap-1 p-0.5 rounded-lg bg-surface border border-outline"
-                role="radiogroup"
-                aria-label="Match strictness"
-              >
-                {(['standard', 'high', 'maximum'] as MatchStrictness[]).map(
-                  (level) => {
-                    const active = matchStrictness === level;
-                    return (
-                      <button
-                        key={level}
-                        type="button"
-                        role="radio"
-                        aria-checked={active}
-                        onClick={() => update('matchStrictness', level)}
-                        className={`h-8 rounded-md text-[12px] font-semibold transition-colors ${
-                          active
-                            ? 'ping-btn-gold'
-                            : 'text-on-surface-variant hover:text-sand-beige'
-                        }`}
-                      >
-                        {STRICTNESS_PROFILES[level].label}
-                      </button>
-                    );
-                  }
-                )}
-              </div>
-              <p className="text-[11px] text-on-surface-variant leading-snug">
-                {strictCfg.description}. Rejected near-misses are logged to the browser console only and never trigger SOS.
-              </p>
             </div>
 
             <div className="p-3.5 flex flex-col gap-2">
@@ -1465,7 +1419,7 @@ export default function SettingsView({
                   Require Lock to Cancel SOS
                 </div>
                 <div className="text-[11.5px] text-ink-muted">
-                  Protects Cancel SOS &amp; Stop Monitoring
+                  Protects Cancel SOS during countdown
                 </div>
               </div>
               <Toggle

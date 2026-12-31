@@ -15,6 +15,7 @@ import {
   getEnabledTriggers,
   getHomeTriggerSubtitle,
   getTriggerMethodLabel,
+  isSpeechRecognitionSupported,
   resolveActiveTrigger,
 } from './utils/triggers';
 import { useGeolocation } from './hooks/useGeolocation';
@@ -436,7 +437,6 @@ export default function App() {
     pattern: settings.pattern,
     activeTrigger,
     enabledTriggers,
-    strictness: settings.matchStrictness || 'high',
     onSpike: (count, required, _peak, spikeTrigger) => {
       appendLog(
         `${spikeTrigger?.label || activeTrigger.label} match ${count}/${required} detected`,
@@ -606,7 +606,8 @@ export default function App() {
 
   const handleToggleArm = async () => {
     if (phase === 'armed') {
-      await requestProtectedAction('disarm');
+      // Stop Monitoring stops immediately with zero PIN friction
+      await performDisarm();
       return;
     }
 
@@ -719,16 +720,10 @@ export default function App() {
   const remainingClaps = Math.max(0, requiredSpikes - audio.spikeCount);
   const patternSubtitle = getHomeTriggerSubtitle(settings);
   const activeMethodLabel = getTriggerMethodLabel(activeTrigger);
-  const hasTapTriggerArmed =
-    isArmed && enabledTriggers.some((t) => t.mode === 'tap');
+  const hasTapTriggerArmed = isArmed && activeTrigger.mode === 'tap';
   const isPhraseActive = activeTrigger.mode === 'phrase';
   const isTapOnlyActive = activeTrigger.mode === 'tap';
-  const isOnlyTapEnabled =
-    enabledTriggers.length > 0 &&
-    enabledTriggers.every((t) => t.mode === 'tap');
-  const isOnlyPhraseEnabled =
-    enabledTriggers.length > 0 &&
-    enabledTriggers.every((t) => t.mode === 'phrase');
+  const speechSupported = isSpeechRecognitionSupported();
 
   return (
     <div className="h-[100dvh] max-h-[100dvh] overflow-hidden w-full ping-backdrop flex items-center justify-center">
@@ -922,7 +917,7 @@ export default function App() {
                 <div className="relative z-10 flex flex-col items-center gap-1">
                   <h1 className="font-headline text-[20px] font-bold tracking-tight text-sand-beige leading-tight">
                     {isArmed
-                      ? isOnlyTapEnabled
+                      ? isTapOnlyActive
                         ? 'Tap screen to trigger SOS'
                         : 'Listening for your safety'
                       : 'Tap to start monitoring'}
@@ -944,62 +939,77 @@ export default function App() {
               <article className="shrink-0 ping-wave-card rounded-2xl p-3.5 flex flex-col gap-2.5">
                 <div className="flex items-center justify-between text-[10.5px] font-bold tracking-[0.08em] uppercase">
                   <span className="text-on-surface-variant">
-                    {isOnlyTapEnabled
+                    {isTapOnlyActive
                       ? 'SCREEN TAP PATTERN'
-                      : isOnlyPhraseEnabled
-                      ? 'SPOKEN WORD PHRASE'
-                      : 'SAVED SOUND SAMPLE'}
+                      : isPhraseActive
+                      ? 'SPOKEN WORD TRIGGER'
+                      : 'SOUND DETECTION'}
                   </span>
                   <span
                     className={isArmed ? 'text-sand-beige' : 'text-on-surface-variant'}
                   >
                     {isArmed
-                      ? isOnlyTapEnabled
-                        ? 'SILENT READY'
-                        : isOnlyPhraseEnabled
+                      ? isTapOnlyActive
+                        ? 'TAP READY'
+                        : isPhraseActive
                         ? 'SPEECH ACTIVE'
                         : 'AUDIO ACTIVE'
-                      : isOnlyTapEnabled
+                      : isTapOnlyActive
                       ? 'IDLE'
-                      : isOnlyPhraseEnabled
+                      : isPhraseActive
                       ? 'SPEECH IDLE'
                       : 'AUDIO IDLE'}
                   </span>
                 </div>
 
-                {isPhraseActive || isOnlyPhraseEnabled ? (
+                {isPhraseActive ? (
                   <div className="rounded-xl bg-surface/75 border border-outline px-3 py-2 flex flex-col gap-1 text-left">
-                    <div className="flex items-center justify-between gap-2 text-[11.5px]">
-                      <span className="font-semibold text-sand-beige tabular-nums">
-                        Matches: {audio.speechMatchCount} / {requiredSpikes}
-                      </span>
-                      <span className="text-[10.5px] text-on-surface-variant">
-                        Volume detector OFF
-                      </span>
-                    </div>
-                    <p className="text-[11.5px] text-on-surface-variant truncate">
-                      Last heard:{' '}
-                      <span className="text-sand-beige font-medium">
+                    <p className="text-[11.5px] font-semibold text-sand-beige tabular-nums truncate">
+                      Heard:{' '}
+                      <span className="font-medium text-on-surface-variant">
                         {audio.lastHeardTranscript
                           ? `"${audio.lastHeardTranscript}"`
                           : '—'}
-                      </span>
+                      </span>{' '}
+                      | Matches: {audio.speechMatchCount} / {requiredSpikes}
                     </p>
+                    {!speechSupported ? (
+                      <p className="text-[11px] font-medium text-on-error-container leading-snug">
+                        Web Speech API is not supported in this browser. Open Ping in Chrome or Edge for Spoken Word triggers.
+                      </p>
+                    ) : (
+                      <p className="text-[10.5px] text-on-surface-variant">
+                        Volume/impulse detector OFF while Spoken Word is active.
+                      </p>
+                    )}
                   </div>
                 ) : isTapOnlyActive ? (
-                  <div className="rounded-xl bg-surface/75 border border-outline px-3 py-2.5 text-center text-[12px] text-on-surface-variant">
-                    {isArmed
-                      ? 'Tap anywhere in the monitoring area above rapidly to trigger SOS (microphone off).'
-                      : 'Works silently without the microphone once started.'}
+                  <div className="rounded-xl bg-surface/75 border border-outline px-3 py-2.5 flex flex-col items-center gap-1 text-center">
+                    <span className="text-[12.5px] font-bold text-sand-beige tabular-nums">
+                      Taps: {audio.spikeCount} / {requiredSpikes}
+                    </span>
+                    <span className="text-[11px] text-on-surface-variant">
+                      {isArmed
+                        ? 'Tap rapidly anywhere in the monitoring area above (microphone off).'
+                        : 'Works silently without the microphone once started.'}
+                    </span>
                   </div>
                 ) : (
-                  <Visualizer
-                    waveformRef={audio.waveformRef}
-                    threshold={settings.threshold}
-                    phase={phase}
-                    spikeCount={audio.spikeCount}
-                    isListening={audio.isListening}
-                  />
+                  <div className="flex flex-col gap-1.5">
+                    <Visualizer
+                      waveformRef={audio.waveformRef}
+                      threshold={settings.threshold}
+                      phase={phase}
+                      spikeCount={audio.spikeCount}
+                      isListening={audio.isListening}
+                    />
+                    <div className="flex items-center justify-between text-[11px] text-on-surface-variant tabular-nums">
+                      <span>
+                        Detected: <strong className="text-sand-beige">{audio.spikeCount} / {requiredSpikes}</strong>
+                      </span>
+                      <span>3.5s window · 250ms debounce</span>
+                    </div>
+                  </div>
                 )}
 
                 <div className="pt-2 border-t border-outline flex flex-col gap-2">
